@@ -39,7 +39,7 @@ The atlas marks victory cities that are power capitals with an ochre star, and t
 
 Tap **Orders** in the center of the bottom bar to hide or reopen the panel. The same bar holds Menu, War Status, Review, and Guide. War Status compares the two sides’ victory cities, income, and forces in the current position. Open **Settings** in the board header to change map and control preferences during play. Drag the grip on the panel’s map-facing edge to resize it. The panel remembers its portrait height and landscape width separately.
 
-Use the nation tabs across the top of Objectives, Politics, and Technology to switch powers in one tap. Technology also has an **All powers** tab. In **Guide → Objectives**, expand a geographic objective and choose **Show on map**. Solid green outlines meet the location condition and dashed rust outlines mark unmet conditions. Use Locate to find an individual territory or sea zone. Back to Guide restores the board camera and pending orders.
+In Objectives, Politics, and Technology, tap a country abbreviation to switch nations. Its full name appears below the tabs. In Technology, **All** shows research across all powers. In **Guide → Objectives**, expand a geographic objective and choose **Show on map**. Solid green outlines meet the location condition and dashed rust outlines mark unmet conditions. Use Locate to find an individual territory or sea zone. Back to Guide restores the board camera and pending orders.
 
 The turn briefing has one action, **Begin turn**. Open **Guide → Technology** to review advances for all powers or a selected power and read both development charts.
 

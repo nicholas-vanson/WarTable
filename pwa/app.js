@@ -1448,19 +1448,21 @@ function render(){
   else bindHold($('hold'),()=>roomSend('commit')||run(()=>{commit(s);ui=freshUI();}));
 }
 const guideTabs={objectives:'Objectives',politics:'Politics',technology:'Technology',rules:'How to play'};
+const guidePowerLabels={'':'All',Germans:'GER',Russians:'USSR',Japanese:'JPN',Americans:'USA',
+  Chinese:'CHN',British:'UK',Italians:'ITA',ANZAC:'ANZ',French:'FRA'};
 let guidePower,guideTechPower;
 function openFieldGuide(power=globalBoard.match.power){
   guidePower=power;guideTechPower='';
   const tabs=Object.entries(guideTabs).map(([id,name])=>'<button type="button" role="tab" id="guide-'+id+
     '" data-section="'+id+'" aria-controls="guideContent">'+name+'</button>').join('');
   const nations=[['','All powers'],...Object.entries(globalPowers)].map(([id,name])=>{
-    const palette=styleFor(name);
     return '<button type="button" role="tab" id="guide-nation-'+(id||'all')+'" data-guide-power="'+id+
-      '" aria-controls="guidePage" style="--tab-ink:'+palette.ink+';--tab-paper:'+palette.paper+'">'+esc(name)+'</button>';
+      '" aria-controls="guidePage" aria-label="'+esc(name)+'" title="'+esc(name)+'">'+esc(guidePowerLabels[id])+'</button>';
   }).join('');
   showDialog('Field guide','<div id="guideTabs" role="tablist" aria-label="Field guide sections">'+tabs+
     '</div><div id="guideContent" role="tabpanel"><div id="guideContext">'+
-    '<div id="guideNationTabs" role="tablist" aria-label="Powers">'+nations+'</div><small id="guideTurn"></small></div>'+
+    '<div id="guideNationTabs" role="tablist" aria-label="Powers">'+nations+'</div>'+
+    '<div class="guide-context-line"><strong id="guidePowerName"></strong><small id="guideTurn"></small></div></div>'+
     '<div id="guidePage" tabindex="0"></div></div>');
   switchGuideTab('objectives');
 }
@@ -1488,6 +1490,7 @@ function updateGuidePage(section){
   }else{
     page.setAttribute('role','tabpanel');page.setAttribute('aria-labelledby','guide-nation-'+(power||'all'));
   }
+  $('guidePowerName').textContent=globalPowers[power]||'All powers';
   $('guideTurn').textContent='Round '+match.round+' · '+(finished()?'Game over':globalPowers[match.power]+' to move');
   $('guideContent').style.setProperty('--guide-ink',power?styleFor(globalPowers[power]).ink:'#41543d');
   page.scrollTop=0;
