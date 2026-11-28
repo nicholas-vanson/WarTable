@@ -1448,38 +1448,50 @@ function render(){
   else bindHold($('hold'),()=>roomSend('commit')||run(()=>{commit(s);ui=freshUI();}));
 }
 const guideTabs={objectives:'Objectives',politics:'Politics',technology:'Technology',rules:'How to play'};
-function openFieldGuide(){
+let guidePower,guideTechPower;
+function openFieldGuide(power=globalBoard.match.power){
+  guidePower=power;guideTechPower='';
   const tabs=Object.entries(guideTabs).map(([id,name])=>'<button type="button" role="tab" id="guide-'+id+
     '" data-section="'+id+'" aria-controls="guideContent">'+name+'</button>').join('');
-  const options=Object.entries(globalPowers).map(([id,name])=>'<option value="'+id+'">'+esc(name)+'</option>').join('');
+  const nations=[['','All powers'],...Object.entries(globalPowers)].map(([id,name])=>{
+    const palette=styleFor(name);
+    return '<button type="button" role="tab" id="guide-nation-'+(id||'all')+'" data-guide-power="'+id+
+      '" aria-controls="guidePage" style="--tab-ink:'+palette.ink+';--tab-paper:'+palette.paper+'">'+esc(name)+'</button>';
+  }).join('');
   showDialog('Field guide','<div id="guideTabs" role="tablist" aria-label="Field guide sections">'+tabs+
-    '</div><div id="guideContent" role="tabpanel" tabindex="0"><div id="guideContext"><label for="guidePower">Power</label>'+
-    '<select id="guidePower">'+options+'</select><select id="guideTechPower" hidden><option value="">All powers</option>'+options+
-    '</select><small id="guideTurn"></small></div><div id="guidePage"></div></div>');
-  $('guidePower').value=globalBoard.match.power;
+    '</div><div id="guideContent" role="tabpanel"><div id="guideContext">'+
+    '<div id="guideNationTabs" role="tablist" aria-label="Powers">'+nations+'</div><small id="guideTurn"></small></div>'+
+    '<div id="guidePage" tabindex="0"></div></div>');
   switchGuideTab('objectives');
 }
 function switchGuideTab(section){
-  const body=$('guideContent');
-  body.setAttribute('aria-labelledby','guide-'+section);
+  $('guideContent').setAttribute('aria-labelledby','guide-'+section);
   for(const tab of $('guideTabs').children){
     const selected=tab.dataset.section===section;
     tab.setAttribute('aria-selected',String(selected));
     tab.tabIndex=selected?0:-1;
   }
-  const technology=section==='technology';
   $('guideContext').hidden=section==='rules';
-  $('guidePower').hidden=technology;
-  $('guideTechPower').hidden=!technology;
-  $('guideContext').querySelector('label').htmlFor=technology?'guideTechPower':'guidePower';
   updateGuidePage(section);
-  $('dialogBody').scrollTop=0;
 }
 function updateGuidePage(section){
-  const match=globalBoard.match,power=$(section==='technology'?'guideTechPower':'guidePower').value;
+  const match=globalBoard.match,technology=section==='technology',power=technology?guideTechPower:guidePower;
+  const page=$('guidePage');
+  for(const tab of $('guideNationTabs').children){
+    const selected=tab.dataset.guidePower===power;
+    tab.hidden=!technology&&!tab.dataset.guidePower;
+    tab.setAttribute('aria-selected',String(selected));
+    tab.tabIndex=selected?0:-1;
+  }
+  if(section==='rules'){
+    page.removeAttribute('role');page.removeAttribute('aria-labelledby');
+  }else{
+    page.setAttribute('role','tabpanel');page.setAttribute('aria-labelledby','guide-nation-'+(power||'all'));
+  }
   $('guideTurn').textContent='Round '+match.round+' · '+(finished()?'Game over':globalPowers[match.power]+' to move');
   $('guideContent').style.setProperty('--guide-ink',power?styleFor(globalPowers[power]).ink:'#41543d');
-  $('guidePage').innerHTML=section==='objectives'?objectivesReference(match,power):
+  page.scrollTop=0;
+  page.innerHTML=section==='objectives'?objectivesReference(match,power):
     section==='politics'?politicsReference(match,power):section==='technology'?technologyReference(match,power):fieldGuideCopy();
 }
 function guideSummaryKey(el){
@@ -1487,19 +1499,19 @@ function guideSummaryKey(el){
 }
 function guideView(){
   return {section:$('guideTabs').querySelector('[aria-selected="true"]').dataset.section,
-    power:$('guidePower').value,techPower:$('guideTechPower').value,
+    power:guidePower,techPower:guideTechPower,
     open:[...$('guidePage').querySelectorAll('details[open]>summary')].map(guideSummaryKey),
-    focused:guideSummaryKey(document.activeElement.closest('summary')),scroll:$('dialogBody').scrollTop};
+    focused:guideSummaryKey(document.activeElement.closest('summary')),scroll:$('guidePage').scrollTop};
 }
 function restoreGuideView(state){
-  $('guidePower').value=state.power;$('guideTechPower').value=state.techPower;
+  guidePower=state.power;guideTechPower=state.techPower;
   switchGuideTab(state.section);
   for(const d of $('guidePage').querySelectorAll('details')){
     const summary=d.querySelector('summary'),key=guideSummaryKey(summary);
     d.open=state.open.includes(key);
     if(state.focused===key)summary.focus({preventScroll:true});
   }
-  $('dialogBody').scrollTop=state.scroll;
+  $('guidePage').scrollTop=state.scroll;
 }
 function updateObjectiveMap(){
   const {power,wallet,label,controller}=objectiveView;
@@ -1519,7 +1531,7 @@ function updateObjectiveMap(){
   controller.showObjective(row.sites);
 }
 async function showObjectiveMap(button){
-  const power=$('guidePower').value,{wallet,objective:label}=button.dataset;
+  const power=guidePower,{wallet,objective:label}=button.dataset;
   let controller;
   try{controller=await mapReady;}catch{
     button.textContent='Map unavailable';return;
@@ -1547,21 +1559,35 @@ $('objectiveAtlas').addEventListener('close',()=>{
   const trigger=[...$('dialogBody').querySelectorAll('[data-objective]')].find(b=>b.dataset.wallet===wallet&&b.dataset.objective===label);
   trigger?.focus({preventScroll:true});
 });
-$('dialogBody').addEventListener('change',e=>{
-  if(e.target.matches('#guidePower,#guideTechPower'))updateGuidePage($('guideTabs').querySelector('[aria-selected="true"]').dataset.section);
-});
 $('dialogBody').addEventListener('click',e=>{
-  const tab=e.target.closest('#guideTabs [role="tab"]');
-  if(tab)switchGuideTab(tab.dataset.section);
+  const tab=e.target.closest('#guideTabs [role="tab"],#guideNationTabs [role="tab"]');
+  if(tab){
+    if(tab.getAttribute('aria-selected')==='true')return;
+    if(tab.dataset.section)switchGuideTab(tab.dataset.section);
+    else{
+      const section=$('guideTabs').querySelector('[aria-selected="true"]').dataset.section;
+      if(section==='technology')guideTechPower=tab.dataset.guidePower;else guidePower=tab.dataset.guidePower;
+      updateGuidePage(section);
+    }
+    return;
+  }
   const mapButton=e.target.closest('[data-objective]');
   if(mapButton)showObjectiveMap(mapButton);
 });
 $('dialogBody').addEventListener('keydown',e=>{
-  if(!e.target.matches('#guideTabs [role="tab"]'))return;
-  const tabs=[...$('guideTabs').children],i=tabs.indexOf(e.target);
-  const dest={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+  const tab=e.target.closest('#guideTabs [role="tab"],#guideNationTabs [role="tab"]');
+  if(!tab)return;
+  const list=tab.parentElement,tabs=[...list.querySelectorAll('[role="tab"]:not([hidden])')],i=tabs.indexOf(tab);
+  let dest={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+  if(list.id==='guideNationTabs'&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+    const columns=getComputedStyle(list).gridTemplateColumns.split(' ').length;
+    if(columns>=tabs.length)return;
+    const row=Math.floor(i/columns),lastRow=Math.floor((tabs.length-1)/columns);
+    if(e.key==='ArrowUp')dest=row>0?i-columns:i;
+    else dest=row<lastRow?Math.min(tabs.length-1,i+columns):i;
+  }
   if(dest===undefined)return;
-  e.preventDefault();tabs[dest].focus();switchGuideTab(tabs[dest].dataset.section);
+  e.preventDefault();tabs[dest].focus();tabs[dest].click();
 });
 function showDialog(heading,html){
   $('dialogTitle').textContent=heading;
@@ -1996,7 +2022,7 @@ if(roomCode){
     if(objective){
       sessionStorage.removeItem(roomObjectiveKey);
       const {power,wallet,label}=JSON.parse(objective);
-      openFieldGuide();$('guidePower').value=power;updateGuidePage('objectives');
+      openFieldGuide(power);
       const trigger=[...$('guidePage').querySelectorAll('[data-objective]')].find(b=>b.dataset.wallet===wallet&&b.dataset.objective===label);
       if(trigger){
         const item=trigger.closest('details');if(item)item.open=true;
