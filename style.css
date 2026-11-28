@@ -472,25 +472,33 @@ main.panel-closed{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(
 #guideTabs button{color:#454e40;background:transparent;border:0;border-bottom:3px solid transparent;padding:11px 4px 8px;min-height:44px;font:700 14px Georgia,serif}
 #guideTabs button[aria-selected="true"]{background:#f5efdd;border-color:#536448;color:#25382c}
 #guideContent{display:flex;flex-direction:column;min-height:0;flex:1}
-#guideContext{flex:none;padding:7px 8px 5px;border-bottom:1px solid #b7b6a2;background:#f2eddd}
-#guideNationTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+#guideContext{flex:none;container-type:inline-size;background:var(--sheet)}
+#guideNationTabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:#e5e2d2}
 #guideNationTabs button{
-  min-width:0;min-height:44px;padding:3px 2px;border:1px solid #b4b59f;border-bottom:2px solid var(--tab-ink);border-radius:2px;
-  background:color-mix(in srgb,var(--tab-paper) 24%,#faf6e9);color:#303b31;font:600 12px/1.15 system-ui,sans-serif;
+  position:relative;isolation:isolate;min-width:0;min-height:44px;margin:0;padding:5px 0 0;
+  border:0;border-bottom:1px solid #aaa992;border-radius:0;background:transparent;color:#4d554b;
+  font:700 13px/1 var(--typewriter);white-space:nowrap;
 }
-#guideNationTabs button[aria-selected="true"]{background:var(--tab-ink);color:#fffbed;border-color:var(--tab-ink);box-shadow:inset 0 -2px #ead9ab}
+#guideNationTabs button[aria-selected="true"]{color:var(--guide-ink);border-bottom-color:var(--sheet)}
+#guideNationTabs button[aria-selected="true"]::before{
+  content:'';position:absolute;z-index:-1;inset:6px 0 -1px;background:var(--sheet);
+  border:1px solid #aaa992;border-top:3px solid var(--guide-ink);border-bottom:0;border-radius:4px 4px 0 0;
+}
 #guideNationTabs button:focus-visible{outline:2px solid #ba6d2e;outline-offset:-3px}
-#guideTurn{display:block;margin:5px 3px 0;color:#555e50;font-size:12px}
+.guide-context-line{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;padding:6px clamp(14px,4vw,22px);border-bottom:1px solid #b7b6a2}
+#guidePowerName{color:var(--guide-ink);font:700 15px/1.25 Georgia,serif}
+#guideTurn{color:#555e50;font-size:12px}
 #guidePage{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px clamp(14px,4vw,22px) 24px}
 .guide-wallet{font:700 11px/1.4 var(--typewriter);letter-spacing:.06em;text-transform:uppercase}
-@media(max-width:350px){
-  #guideContext{padding-inline:4px}
-  #guideNationTabs{gap:2px}
+/* Keep every row full when a single strip would leave less than 36px per nation. */
+@container (width < 324px){
+  #guideNationTabs{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (width < 360px){
+  #guideNationTabs:has([data-guide-power=""]:not([hidden])){grid-auto-flow:row;grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @media(min-width:760px),(min-width:560px) and (max-height:540px) and (orientation:landscape){
   #dialog:has(#guideTabs){width:min(760px,calc(100vw - 12px))}
-  #guideNationTabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(min-content,1fr)}
-  #guideNationTabs button{min-width:44px}
 }
 @media(max-height:540px) and (orientation:landscape){
   #dialog:has(#guideTabs){height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)}
