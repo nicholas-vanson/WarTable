@@ -1899,7 +1899,7 @@ $('journal').onclick=()=>{
 };
 function fieldGuideCopy(){
   const navigation='<p>Pan with one finger. '+(isGlobal?'The global map wraps east and west. ':'')+
-    'Pinch or use the magnifying glasses to zoom. The crosshair centers the active front. The framed map shows the whole theater. Tap Orders in the center of the bottom bar to show or hide the sheet. Drag its grip to resize it.</p>';
+    'Double-tap a territory or sea zone to center it and zoom in slightly. Pinch or use the magnifying glasses to zoom. The crosshair centers the active front. The framed map shows the whole theater. Tap Orders in the center of the bottom bar to show or hide the sheet. Drag its grip to resize it.</p>';
   const terrain='<p>★ marks a capital victory city. ◆ marks another victory city. Both count as one.</p>'+
     '<p>National colors fade inward from the border. Across neutral territories, single grey lines mark strict neutrals, paired lines mark pro-Allied neutrals and dashed lines mark pro-Axis neutrals. Grey stippling marks impassable terrain.</p>'+
     '<p>Tap a territory to inspect it in violet, then tap again to clear it. Dashed borders separate sea zones. Tap water to see adjacent zone numbers.</p>';

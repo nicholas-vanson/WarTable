@@ -949,7 +949,7 @@ const modulo=(n,period)=>((n%period)+period)%period;
 
 // The middle sheet owns the DOM, unit IDs and animations. Extra sheets reuse
 // that drawing only while the viewport intersects them.
-function wrapWorld(map,extent){
+function wrapWorld(map,extent,polar){
   const defs=map.querySelector('defs'),clip=node('clipPath',{id:'world-frame'});
   clip.append(node('rect',{width:extent.width,height:extent.height}));defs.append(clip);
   // Terrain bleeds through the cut. A territory spanning it gets a single
@@ -957,13 +957,25 @@ function wrapWorld(map,extent){
   const overview=node('pattern',{id:'world-overview',patternUnits:'userSpaceOnUse',width:extent.width,height:extent.height});
   overview.append(map.querySelector('#worldPlate'));defs.append(overview);
   const ground=node('rect',{y:0,height:extent.height,fill:'url(#world-overview)','pointer-events':'none'});
+  const margins=node('g',{id:'polar-margins','pointer-events':'none','aria-hidden':'true'});
+  for(const [name,band] of Object.entries(polar)){
+    const y=name==='north'?-band.height:extent.height;
+    const strip=node('g',{transform:'translate(0 '+y+')'});
+    const image=map.querySelector('#polar-'+name);
+    image.setAttribute('href',image.dataset.src);image.setAttribute('width',extent.width);image.setAttribute('height',band.height);
+    strip.append(image,node('path',{d:band.shore,fill:'none',stroke:'#646e67','stroke-width':1.5,'stroke-linejoin':'round'}));
+    for(const [name,x,y,size] of band.labels){
+      strip.append(node('text',{x,y,'data-size':size,'text-anchor':'middle',class:'polar-label'},name));
+    }
+    margins.append(strip);
+  }
   const paper=node('g',{id:'world-paper','pointer-events':'none'});
   paper.append(map.querySelector('#worldTiles'),map.querySelector('#worldEngraving'));
   const joined=node('g',{id:'joined-controls','pointer-events':'none'});
   const sheet=node('g',{id:'world-sheet','clip-path':'url(#world-frame)'});
   sheet.append(...Array.from(map.children).filter(el=>el!==defs));
   map.append(ground);
-  const layers=[paper,joined,sheet].map(source=>{
+  const layers=[margins,paper,joined,sheet].map(source=>{
     const group=node('g',{});group.append(source);map.append(group);
     return {source,group,copies:new Map()};
   });
@@ -1039,13 +1051,19 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
     document.getElementById('europeX').setAttribute('display','none');
   }
   const extent=exercise.world?{left:0,top:0,width:exercise.projection.width,height:exercise.projection.height}:{left:0,top:0,width:2006,height:1716};
-  const showWorldCopies=exercise.world?wrapWorld(map,extent):null;
+  const polar=exercise.world?await (await fetch('./assets/polar-chart.json')).json():null;
+  const chartTop=polar?-polar.north.height:0,chartBottom=extent.height+(polar?.south.height||0);
+  const chartHeight=chartBottom-chartTop;
+  map.classList.toggle('world-atlas',!!polar);
+  const showWorldCopies=exercise.world?wrapWorld(map,extent,polar):null;
+  const polarLabels=map.querySelectorAll('.polar-label');
   const drawSheets=exercise.world?terrainSheets(await (await fetch('./assets/world-terrain.json')).json(),extent):null;
   const detailScale=exercise.projection?.detailScale||1;
   // Counters and route ink share the printed map scale. The SVG camera zooms the whole formation.
   const tokenScale=detailScale;
   const washes=await (await fetch('./assets/control-washes.json')).json();
   let prefs=readMapPreferences();
+  map.classList.toggle('hide-polar-labels',prefs.labels==='hidden');
   const controls=document.querySelector('.navbox');
   controls.dataset.side=prefs.side;
   const bands=buildControlBands(map,shapes,regions,exercise.world?exercise.shapes:null,exercise.world?washes.world:washes.exercise);
@@ -1116,6 +1134,8 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
   view.z=bound(view.z,minZoom,maxZoom);
   if(initial&&(migrate||initial.z!==view.z))onView({...view});
   const pointers=new Map();let gesture=null;
+  let pendingTap=null;
+  const doubleTapTime=300;
   const objectiveLayer=map.querySelector('#objectiveInk'),objectiveAreas=new Map();
   let boardView=null,located='';
   function labelObjectiveAreas(scale,vw,vh){
@@ -1191,7 +1211,7 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
   function metrics(){
     const w=map.clientWidth||1,h=map.clientHeight||1;
     const base=Math.min(w/650,h/480)/detailScale;
-    const scale=Math.max(Math.min(w/extent.width,h/extent.height),base*view.z);
+    const scale=Math.max(Math.min(w/extent.width,h/chartHeight),base*view.z);
     return {w,h,scale,vw:w/scale,vh:h/scale,base};
   }
   function render(){
@@ -1200,8 +1220,14 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
       const display=prefs.terrain==='auto'&&scale*window.devicePixelRatio>2?'inline':'none';
       if(detailPlate.getAttribute('display')!==display)detailPlate.setAttribute('display',display);
     }
-    view.x=exercise.world?modulo(view.x,extent.width):extent.left+(vw>=extent.width?extent.width/2:bound(view.x-extent.left,vw/2,extent.width-vw/2));
-    view.y=extent.top+(vh>=extent.height?extent.height/2:bound(view.y-extent.top,vh/2,extent.height-vh/2));
+    if(polar){
+      view.x=modulo(view.x,extent.width);
+      // Allow every playable territory to be centered, even on a tall phone at overview scale.
+      view.y=bound(view.y,Math.min(0,chartTop+vh/2),Math.max(extent.height,chartBottom-vh/2));
+    }else if(!view.centered){
+      view.x=vw>=extent.width?extent.width/2:bound(view.x,vw/2,extent.width-vw/2);
+      view.y=vh>=extent.height?extent.height/2:bound(view.y,vh/2,extent.height-vh/2);
+    }
     showWorldCopies?.(view.x-vw/2,view.x+vw/2);
     drawSheets?.(view,vw,vh,scale,prefs.terrain==='auto');
     document.getElementById('zoomIn').disabled=view.z>=maxZoom;
@@ -1216,6 +1242,15 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
       const p=grid[j*columns+i],q=grid[j*columns+i+1],r=grid[(j+1)*columns+i],s=grid[(j+1)*columns+i+1];
       const blend=k=>(p[k]+(q[k]-p[k])*(gx-i))*(1-gy+j)+(r[k]+(s[k]-r[k])*(gx-i))*(gy-j);
       lon=((blend(0)+540)%360)-180;lat=blend(1);
+      if(view.y<0||view.y>extent.height){
+        const north=view.y<0,band=north?polar.north:polar.south;
+        const t=bound((north?-view.y:view.y-extent.height)/band.height,0,1);
+        const knots=band.registration,j=knots.findIndex(k=>k[0]>view.x);
+        const a=knots[j-1],b=knots[j],f=(view.x-a[0])/(b[0]-a[0]);
+        const at=k=>a[k]+(b[k]-a[k])*f;
+        lon=modulo(at(1)+(at(3)-at(1))*t+180,360)-180;
+        lat=at(2)+((north?90:-90)-at(2))*t;
+      }
       view.projection=exercise.projection.id;
       view.surveyZoom=true;
     }
@@ -1224,6 +1259,11 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
       text.style.display=prefs.labels==='auto'&&view.z>=1.05 && size*scale>=9?'':'none';
     }
     if(scale!==lastScale){
+      for(const label of polarLabels){
+        const size=Number(label.dataset.size),major=size>=70;
+        label.style.display=major||size*scale>=8?'':'none';
+        label.setAttribute('font-size',major?bound(size,8/scale,32/scale):Math.min(size,18/scale));
+      }
       for(const {mark,name,x,y,openingCapital} of cityMarks){
         const orient=surveying&&openingCapital&&view.z>=.28&&scale<.35;
         const symbolScale=orient?1/scale:bound(1/scale,.52,3.5);
@@ -1537,6 +1577,7 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
   }
   function zoom(factor,px=map.clientWidth/2,py=map.clientHeight/2) {
     const old=metrics();const wx=view.x+(px-old.w/2)/old.scale,wy=view.y+(py-old.h/2)/old.scale;
+    delete view.centered;
     view.z=bound(view.z*factor,minZoom,maxZoom);const next=metrics();
     view.x=wx-(px-next.w/2)/next.scale;view.y=wy-(py-next.h/2)/next.scale;render();
   }
@@ -1545,14 +1586,42 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
     const pts=[...pointers.values()]; const a=pts[0],b=pts[1]||a;
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y),n:pts.length};
   }
+  function singleTap({id,sea,type,origin,nation}){
+    if(boardView){
+      if(objectiveAreas.has(places[id]?.name)){located=places[id].name;onObjectivePlace(located);}
+    }else{
+      if(game.phase==='combat')inspectedPlace=id===selectedPlace()?null:id||null;
+      if(!exercise.world){
+        exerciseSea=sea&&sea!==exerciseSea?sea:null;
+        if(sea&&game.phase!=='combat')onPick(null);
+      }
+      if(id)onPick(id,type,origin,nation);
+    }
+    render();saveCamera();
+  }
+  function clearTap(){
+    if(pendingTap)clearTimeout(pendingTap.timer);
+    pendingTap=null;
+  }
+  function snapTo(tap){
+    const zone=zones.get(tap.sea);
+    const center=exercise.shapes?.[tap.id]?.center||formations[tap.id]?.center||(zone&&[zone.x,zone.y]);
+    if(!center)return;
+    if(boardView&&objectiveAreas.has(places[tap.id]?.name)){located=places[tap.id].name;onObjectivePlace(located);}
+    const m=metrics();
+    if(!polar)view.centered=true;
+    view.x=center[0];view.y=center[1];view.z=bound(m.scale/m.base*1.25,minZoom,maxZoom);
+    render();saveCamera();
+  }
   map.addEventListener('pointerdown',e=>{
-    if(e.button!==0)return;
+    if(e.button!==0||!game)return;
     pointers.set(e.pointerId,coords(e));map.setPointerCapture(e.pointerId);
     let hit=e.target.closest('[data-place],[data-sea]')?.dataset;
-    let screenX=e.clientX;
+    let screenX=e.clientX,onBoard=true;
     if(exercise.world){
       const screen=map.getScreenCTM();
       const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(screen.inverse());
+      onBoard=point.y>=0&&point.y<=extent.height;
       const lap=Math.floor(point.x/extent.width);
       if(lap){
         // SVG use instances retarget events to the copy. Pick the same
@@ -1589,13 +1658,22 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
         }
       }
     }
-    const v=basis();gesture={...v,firstX:v.x,firstY:v.y,moved:v.n>1,id:hit?.place,type:hit?.unit,nation:hit?.nation,origin:hit?.origin,sea:hit?.sea};
+    const v=basis(),id=hit?.place,sea=hit?.sea;
+    const pair=pendingTap&&v.n===1&&pendingTap.id===id&&(id||pendingTap.sea===sea)&&pendingTap.pointerType===e.pointerType&&
+      e.timeStamp-pendingTap.time<=doubleTapTime&&Math.hypot(v.x-pendingTap.x,v.y-pendingTap.y)<=22;
+    if(pendingTap){
+      const first=pendingTap;
+      clearTap();
+      if(!pair&&v.n===1)singleTap(first);
+    }
+    gesture={...v,firstX:v.x,firstY:v.y,down:e.timeStamp,moved:v.n>1,pair,onBoard,id,type:hit?.unit,nation:hit?.nation,origin:hit?.origin,sea};
   });
   map.addEventListener('pointermove',e=>{
     if(!pointers.has(e.pointerId)||!gesture)return;
     pointers.set(e.pointerId,coords(e));const v=basis();
     if(Math.hypot(v.x-gesture.firstX,v.y-gesture.firstY)>5)gesture.moved=true;
     if(gesture.moved){
+      delete view.centered;
       if(v.n>1&&gesture.d>0&&v.d>0)zoom(v.d/gesture.d,gesture.x,gesture.y);
       const m=metrics();view.x-=(v.x-gesture.x)/m.scale;view.y-=(v.y-gesture.y)/m.scale;
       render();
@@ -1604,25 +1682,22 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
   });
   function end(e){
     if(!pointers.has(e.pointerId))return;
-    const tapped=e.type==='pointerup'&&gesture&&!gesture.moved;
-    const id=gesture?.id, sea=gesture?.sea;
-    const type=gesture?.type,origin=gesture?.origin,nation=gesture?.nation;
+    const tap=gesture,tapped=e.type==='pointerup'&&tap&&!tap.moved;
     pointers.delete(e.pointerId);
     gesture=pointers.size?{...basis(),moved:true}:null;
-    if(tapped&&boardView&&objectiveAreas.has(places[id]?.name)){
-      located=places[id].name;onObjectivePlace(located);render();
-    }
-    if(tapped&&!boardView){
-      if(game.phase==='combat')inspectedPlace=id===selectedPlace()?null:id||null;
-      if(!exercise.world){
-        exerciseSea=sea&&sea!==exerciseSea?sea:null;
-        if(sea&&game.phase!=='combat')onPick(null);
-      }
-      if(id)onPick(id,type,origin,nation);
-      render();
+    if(tapped&&tap.onBoard){
+      if(!tap.id&&!tap.sea){singleTap(tap);return;}
+      if(e.timeStamp-tap.down>doubleTapTime){singleTap(tap);return;}
+      if(tap.pair){snapTo(tap);return;}
+      // A navigation gesture must never queue an order on its first tap.
+      tap.pointerType=e.pointerType;tap.time=e.timeStamp;pendingTap=tap;
+      tap.timer=setTimeout(()=>{clearTap();singleTap(tap);},doubleTapTime);
+      return;
     }
     saveCamera();
   }
+  document.addEventListener('pointerdown',e=>{if(!map.contains(e.target))clearTap();},true);
+  document.addEventListener('keydown',clearTap,true);
   function activateStack(event){
     const stack=event.target.closest('[data-unit][role="button"]');
     if(!stack||boardView)return;
@@ -1639,6 +1714,8 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
   forces.addEventListener('click',event=>{if(event.detail===0)activateStack(event);});
   map.addEventListener('pointerup',end);map.addEventListener('pointercancel',end);
   map.addEventListener('wheel',e=>{
+    clearTap();
+    delete view.centered;
     e.preventDefault();
     if(prefs.wheel==='pan'&&!e.ctrlKey){
       const m=metrics(),unit=e.deltaMode===1?16:e.deltaMode===2?m.h:1;
@@ -1658,10 +1735,11 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
   const zoomSteps={fine:1.15,standard:1.38,large:1.65};
   button('zoomIn',()=>zoom(zoomSteps[prefs.zoom]));button('zoomOut',()=>zoom(1/zoomSteps[prefs.zoom]));
   button('recenter',()=>{if(boardView)fitObjective();else view={...exercise.camera};});
-  button('overview',()=>{const m=metrics();view={x:extent.left+extent.width/2,y:extent.top+extent.height/2,z:Math.min(m.w/extent.width,m.h/extent.height)/m.base};});
+  button('overview',()=>{const m=metrics();view={x:extent.width/2,y:chartTop+chartHeight/2,z:Math.min(m.w/extent.width,m.h/chartHeight)/m.base};});
   window.addEventListener(mapPreferencesChanged,()=>{
     prefs=readMapPreferences();
     controls.dataset.side=prefs.side;
+    map.classList.toggle('hide-polar-labels',prefs.labels==='hidden');
     render();
   });
   new ResizeObserver(render).observe(map);
