@@ -56,6 +56,19 @@ el('menuOrders').onchange=event=>{
 };
 
 if(/^room\/[A-F0-9]{10}$/.test(route)||route==='global'||route.startsWith('exercise/')&&Object.hasOwn(exercises,route.slice('exercise/'.length))){
+  if(matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches){
+    const root=document.documentElement,viewport=window.visualViewport;
+    root.classList.add('installed-board');
+    function fitBoard(){
+      // Browser magnification should enlarge the board without reflowing it.
+      if(viewport&&Math.abs(viewport.scale-1)>.01)return;
+      root.style.setProperty('--visible-board-height',Math.floor(viewport?.height||window.innerHeight)+'px');
+    }
+    fitBoard();
+    viewport?.addEventListener('resize',fitBoard);
+    window.addEventListener('resize',fitBoard);
+    window.addEventListener('pageshow',fitBoard);
+  }
   launcher.hidden=true;
   document.getElementById('exerciseHeader').hidden=false;
   document.getElementById('exerciseBoard').hidden=false;
