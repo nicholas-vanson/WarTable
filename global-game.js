@@ -1,3 +1,4 @@
+import {archiveReviewFrames} from './review.js';
 import {globalCities,checkVictoryHandoff} from './victory.js';
 import {hasTech} from './research.js';
 import {homeCapitals,occupyTerritory,settleCapitalPayments} from './occupation.js';
@@ -61,7 +62,7 @@ export function nextPower(power){
 export function nextPlaytestTurn(match){
   if(match.phase!=='income'||match.combat?.game.phase!=='incomeCollected')throw Error('Collect income before handing over the turn.');
   const power=nextPower(match.power);
-  const review={power:match.power,round:match.round,controller:match.controllers[match.power],record:match.combat.game.record};
+  const review={power:match.power,round:match.round,controller:match.controllers[match.power],record:match.combat.game.record,frames:archiveReviewFrames(match.turnReviews||[],match.combat.game.reviewFrames)};
   const next={...match};
   delete next.turnCapitalPayments;
   if(match.combat.game.frenchAward?.status==='placed')next.frenchLiberationAwarded=true;
@@ -272,7 +273,7 @@ const typeKeys={infantry:'inf',armour:'tank'};
 export const boardUnitType=type=>typeKeys[type]||type;
 export function prepareGlobalBoard(setup,atlas,match){
   const {sectors,projection}=atlas;
-  const forces={},shapes={},units={},owners={},pieces={};
+  const forces={},shapes={},units={},owners={},pieces={},reviewBaseline={};
   const ids=Object.fromEntries(Object.keys(setup.regions).map(name=>[name,regionAliases[name]||'world-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-')]));
   const attacker=globalPowers[match.power];
   const relations=match.diplomacy||setup.diplomacy;
@@ -360,6 +361,8 @@ export function prepareGlobalBoard(setup,atlas,match){
       destroyer:enemyAtSea.some(([,t])=>t==='destroyer')};
     places[id]={name,owner:r.blocked?owner:ownerNames[r.owner]||owner,startOwner:owner,blocked:r.blocked,targets:[],unitTargets:{},water:r.water,city:r.city,ipc:r.ipc,links:r.links,original:r.original};
     shapes[id]={...sectors[name],garrison:pieces[id].filter(row=>row[2]>0).map(row=>[...row]),homePower:position.owner};
+    reviewBaseline[id]=[r.blocked?'Impassable':r.water?'Sea zone':ownerNames[r.owner]||'Impassable',
+      r.units.filter(row=>row[2]>0).map(([p,t,n])=>[p,boardUnitType(t),n])];
     owners[id]=owner;forces[id]=true;
     if(!r.water&&!r.blocked)unmovedLand[id]=openingLand(pieces[id],match.power);
     units[id]=strengthOf(pieces[id].filter(([power,type])=>stats[type]&&
@@ -390,7 +393,7 @@ export function prepareGlobalBoard(setup,atlas,match){
     return match.power==='British'&&pacific?'UK_Pacific':match.power;
   }
   const occupy=(game,id)=>occupyTerritory(game,id,places,ids,captureWallet,match.frenchLiberationAwarded);
-  const exercise={technology:match.technology,occupy,name:'Global 1940',attacker,power:match.power,camera,forces,shapes,cities,world:true,friendlyPowers,friends,enemies:[...enemies],projection,neighbors,neutralEntry,unmovedLand,movement,defensiveBases,holdScrambles,hostileTo,refreshBases,canalOpen,seaStop,openingDamage,openingFacilityDamage};
+  const exercise={reviewBaseline,technology:match.technology,occupy,name:'Global 1940',attacker,power:match.power,camera,forces,shapes,cities,world:true,friendlyPowers,friends,enemies:[...enemies],projection,neighbors,neutralEntry,unmovedLand,movement,defensiveBases,holdScrambles,hostileTo,refreshBases,canalOpen,seaStop,openingDamage,openingFacilityDamage};
   exercises.global=exercise;
   let openingView;
   if(match.phase==='briefing'&&match.power!=='Germans'){

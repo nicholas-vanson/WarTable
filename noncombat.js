@@ -1,3 +1,4 @@
+import {noncombatReviewFrame} from './review.js';
 import {recoverRaidAttackers,pendingRaids} from './raids.js';
 import {recoverScrambles} from './scramble.js';
 import {departures,aboard} from './assault.js';
@@ -228,15 +229,16 @@ export function completeNoncombat(s){
   for(const [index,f] of g.flights.entries()){
     if(!f.available)continue;
     if(f.base){
-      record.push({title:places[f.from].name+' → '+places[f.base].name,detail:'Landing · '+f.available+' × '+stats[f.type].name});
+      record.push({stage:'noncombat',from:f.from,site:f.base,title:places[f.from].name+' → '+places[f.base].name,detail:'Landing · '+f.available+' × '+stats[f.type].name});
       continue;
     }
     if(noncombatRoutes(g,{from:f.from,type:f.type,quantity:1,flight:index}).size)
       throw Error('Choose a landing site for the remaining '+stats[f.type].name.toLowerCase()+'.');
-    record.push({title:places[f.from].name,detail:f.available+' '+stats[f.type].name+' lost without a landing space.'});
+    record.push({stage:'noncombat',site:f.from,title:places[f.from].name,detail:f.available+' '+stats[f.type].name+' lost without a landing space.'});
   }
-  for(const m of g.moves)record.push({title:m.path.map(id=>places[id].name).join(' → '),
+  for(const [move,m] of g.moves.entries())record.push({stage:'noncombat',site:m.to,from:m.from,move,title:m.path.map(id=>places[id].name).join(' → '),
     detail:m.unloaded?'Unloaded transport cargo · '+Object.entries(m.unloaded).map(([t,n])=>n+' × '+stats[t].name).join(', '):(m.flight!=null?'Landing · ':m.transport?'Sea crossing · ':'Noncombat move · ')+m.quantity+' × '+stats[m.type].name+(m.extraInf?' + 1 infantry':'')});
   if(!g.moves.length)record.push({title:'Noncombat move',detail:'No redeployments ordered.'});
-  return {...s,phase:'noncombatComplete',pieces:g.pieces,units:g.units,owners:g.owners,shipDamage:g.shipDamage,embarked:g.embarked,record};
+  const frame=noncombatReviewFrame(s,g);
+  return {...s,reviewFrames:frame?{...s.reviewFrames,noncombat:frame}:s.reviewFrames,phase:'noncombatComplete',pieces:g.pieces,units:g.units,owners:g.owners,shipDamage:g.shipDamage,embarked:g.embarked,record};
 }

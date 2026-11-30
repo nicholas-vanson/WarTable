@@ -33,12 +33,12 @@ export function occupyTerritory(game,id,places,ids,captureWallet,priorFrenchAwar
       const holder=Object.keys(politicalPowers).find(p=>politicalPowers[p]===game.owners[site]);
       if(sameSide(holder,original)){transfer(site,original,false);returned.push(land);}
     }
-    game.record.push({title:capitalCities[original]+' liberated',capital:true,
+    game.record.push({site:id,title:capitalCities[original]+' liberated',capital:true,
       detail:walletLabel(original)+' regains its capital and can collect income again.'+
         (returned.length?' Returned to '+nation+' control: '+returned.join(', ')+'.':'')});
     if(original==='French'&&!priorFrenchAward&&!game.frenchAward)game.frenchAward={status:'pending',draft:{}};
   }else if(isCapital&&previous===powerLabel(original)){
-    game.record.push({title:capitalCities[original]+' captured',detail:'',capital:true,seizure:{from:original,to:owner}});
+    game.record.push({site:id,title:capitalCities[original]+' captured',detail:'',capital:true,seizure:{from:original,to:owner}});
   }
   return restore?'Liberated for '+nation:'Captured by '+nation;
 }

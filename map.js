@@ -1,3 +1,4 @@
+import {mapOrders} from './review.js';
 import {scrambleRows} from './scramble.js';
 import {departures} from './assault.js';
 import {nearbyGroups,frontGrid,approachGap,meanPoint,pointGap} from './front-layout.js';
@@ -402,32 +403,6 @@ function combineLegs(legs){
   }
   return [...grouped.values()];
 }
-const mappedOrders=new WeakMap();
-function mapOrders(game){
-  if(mappedOrders.has(game.orders))return mappedOrders.get(game.orders);
-  if(!game.orders.some(o=>o.landing||o.raid)){mappedOrders.set(game.orders,game.orders);return game.orders;}
-  const lines=new Map(),ex=exercises[game.exercise];
-  function add(from,to,passages,units,seaCargo=false){
-    const key=[from,...passages,to,seaCargo].join('/');
-    const line=lines.get(key)||{from,to,passages,units:{},seaCargo};
-    for(const [t,n] of Object.entries(units))line.units[t]=(line.units[t]||0)+n;
-    lines.set(key,line);
-  }
-  for(const order of game.orders){
-    if(!order.landing){add(order.from,order.to,orderPassages(order),order.units);continue;}
-    const {path,cargo,escorts}=order.landing,zone=path.at(-1),loaded={...order.units};
-    for(const {from,type,n} of cargo){
-      loaded[type]-=n;
-      const first=path.findIndex(id=>ex.neighbors[id].includes(from)&&!ex.movement.spaces[id].blockingFleet);
-      add(from,order.to,path.slice(first),{[type]:n});
-    }
-    if(Object.values(loaded).some(n=>n>0))add(order.from,order.to,path.slice(1),loaded,true);
-    for(const leg of [{from:order.from,type:'transport',n:1,path},...escorts]){
-      if(leg.from!==zone)add(leg.from,zone,leg.path.slice(1,-1),{[leg.type]:leg.n});
-    }
-  }
-  const orders=[...lines.values()];mappedOrders.set(game.orders,orders);return orders;
-}
 function arrivals(game,to){
   if(game.phase==='noncombat'||game.phase==='mobilize'||game.phase==='income')return [];
   const atFront=orders=>combineLegs(orders.filter(o=>o.to===to).map(o=>({...o,from:entrySpace(o)})));
@@ -786,7 +761,7 @@ function worldSeats(exercise,bands,zones){
 // cuts off a cell. Jitter belongs to the cell, so a pan or a casualty cannot reshuffle it.
 function garrisonGrid(id,path,formation,count,scale,city,zones){
   const [cx,cy]=formation.center,cols=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/cols);
-  const reserved=Object.entries(formation).filter(([key])=>!['center','home','slots'].includes(key))
+  const reserved=Object.entries(formation).filter(([key])=>!['center','home','slots','overview'].includes(key))
     .flatMap(([,pair])=>Object.values(pair));
   if(city)reserved.push(city);
   let seed=2166136261;
@@ -1137,7 +1112,8 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
   let pendingTap=null;
   const doubleTapTime=300;
   const objectiveLayer=map.querySelector('#objectiveInk'),objectiveAreas=new Map();
-  let boardView=null,located='';
+  let boardView=null,located='',reviewPosition=null;
+  const reviewLayer=map.querySelector('#reviewInk');
   function labelObjectiveAreas(scale,vw,vh){
     const occupied=[];
     const entries=[...objectiveAreas.entries()].sort(([a],[b])=>Number(b===located)-Number(a===located));
@@ -1180,9 +1156,10 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
     if(first)boardView={...view};
     objectiveAreas.clear();objectiveLayer.replaceChildren();
     const byName=new Map(sites.map(site=>[site.name,site]));
-    for(const [id,shape] of Object.entries(exercise.shapes)){
+    for(const id of Object.keys(exercise.forces)){
       const name=places[id].name,site=byName.get(name);
       if(!site)continue;
+      const shape=exercise.shapes?.[id]||{center:position(id),d:shapes[id]};
       const [x,y]=shape.center,group=node('g',{'data-objective-place':name,'data-place':id,'data-met':site.met});
       const path=node('path',{d:shape.d,class:'objective-boundary','fill-rule':'evenodd','vector-effect':'non-scaling-stroke'});
       // A dot keeps an island visible even when its printed boundary is smaller than a pixel.
@@ -1201,9 +1178,81 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
     }
     if(first)fitObjective();else render();
   }
+  function showReview(site,frame,legs){
+    clearTap();
+    reviewPosition=frame?{...exercise.reviewBaseline,...frame.changes}:null;
+    const sites=new Set([site,...legs.flatMap(r=>[r.path[0],r.path.at(-1)])]);
+    showObjective([...sites].map(id=>({name:places[id].name,met:id===site})));
+    if(sites.size>1)fitObjective(places[site].name);
+    if(!frame)return;
+    const roster=node('g',{}),ink=node('g',{}),counterGame={orders:[],formationNames:{},exercise:game.exercise};
+    reviewLayer.replaceChildren(ink,roster);
+    const seats=new Map();
+    for(const [id,[,rows]] of Object.entries(reviewPosition)){
+      if(!rows.length)continue;
+      const sea=places[id].water?zones.get(String(parseInt(places[id].name))):null;
+      const points=garrisonGrid(id,sea?.area||bands[id]?.region,formations[id],rows.length,tokenScale,exercise.shapes?.[id]?.city,sea?zones:null);
+      rows.forEach(([p,t,n],i)=>{
+        const at=formationPoint(id,points[i]);
+        drawStack(counterGame,roster,id,t,n,ownerNames[p]||p,'historical',at,tokenScale,false,false,null,0);
+        if(!seats.has(id))seats.set(id,[]);
+        seats.get(id).push(at);
+      });
+    }
+    const approaches=[];
+    for(const leg of legs){
+      const points=[];
+      for(const id of leg.path){
+        const [x,y]=position(id),previous=points.at(-1);
+        const wrapped=previous&&exercise.world?x+sheetOffset(x,previous[0],extent.width):x;
+        if(!previous||previous[0]!==wrapped||previous[1]!==y)points.push([wrapped,y]);
+      }
+      if(points.length<2)continue;
+      const start=points[0],end=points.at(-1),k=tokenScale,vector=direction(start,end);
+      // Finish at the near edge of the defending formation so the point stays visible.
+      const near=(seats.get(leg.path.at(-1))||[]).map(([x,y])=>[exercise.world?x+sheetOffset(x,end[0],extent.width):x,y]);
+      const clearance=Math.min(pointGap(start,end)*.33,Math.max(17*k,...near.map(([x,y])=>(end[0]-x)*vector[0]+(end[1]-y)*vector[1]+21*k)));
+      points[points.length-1]=advance(end,vector,-clearance);
+      if(points.length===2){
+        const [a,b]=points;
+        points.splice(1,0,[(a[0]+b[0])/2-(b[1]-a[1])*.13,(a[1]+b[1])/2+(b[0]-a[0])*.13]);
+      }
+      const categories=new Map();
+      for(const [type,n] of Object.entries(leg.rocket?{rocket:1}:leg.units)){
+        if(!n)continue;
+        const kind=type==='rocket'||aircraft.includes(type)?'air':ships.includes(type)?'sea':'land';
+        categories.set(kind,(categories.get(kind)||0)+n);
+      }
+      for(const [category,n] of categories){
+        // Offset the inks when land, air and sea share a path. Each keeps its own head.
+        const offset=category==='air'?-11*k:category==='sea'?11*k:0;
+        const shifted=points.map(p=>advance(p,[-vector[1],vector[0]],offset));
+        const line=node('path',{d:passageArc(shifted,k)}),length=line.getTotalLength();
+        if(length<1)continue;
+        const tip=routePoint(line,length),upstream=routePoint(line,length-Math.min(36*k,length*.42));
+        const route={line,length,tip,upstream,tail:routePoint(line,0),direction:direction(upstream,tip),
+          passages:leg.path.slice(1,-1),elapsed:Infinity,category,type:category,loop:leg.path[0]===leg.path.at(-1),
+          order:{from:leg.path[0],to:leg.path.at(-1),units:{[category]:n}},path:leg.path,shifts:[]};
+        route.width=routeWidth(route,line,length,k);
+        if(exercise.world)route.shifts=[...new Set(points.map(([x])=>-Math.floor(x/extent.width)*extent.width))];
+        approaches.push(route);
+      }
+    }
+    const obstacles=[...seats.values()].flat(),tails=approaches.map(r=>r.tail);
+    for(const group of nearbyGroups(approaches,(a,b)=>a.order.to===b.order.to?approachGap(a,b):Infinity,55*tokenScale)){
+      const lead=group[0],port={line:lead.line,tip:lead.tip,v:lead.direction};
+      const arrow=drawArrows(group,true,tokenScale,port,obstacles,tails);
+      arrow.dataset.reviewRoute=group.map(r=>r.path.join('/')).join(' ');
+      ink.append(arrow);
+      for(const shift of new Set(group.flatMap(r=>r.shifts)))if(shift){
+        const twin=arrow.cloneNode(true);twin.setAttribute('transform','translate('+shift+' 0)');ink.append(twin);
+      }
+    }
+  }
+
   function closeObjective(){
     if(!boardView)return;
-    view=boardView;boardView=null;located='';objectiveAreas.clear();objectiveLayer.replaceChildren();
+    view=boardView;boardView=null;reviewPosition=null;reviewLayer.replaceChildren();located='';objectiveAreas.clear();objectiveLayer.replaceChildren();
     render();
   }
   function saveCamera(){if(!boardView)onView({...view});}
@@ -1301,7 +1350,7 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
     }
     if(!game)return;
     for(const [id,{band,region,neutralFill}] of Object.entries(bands)){
-      const owner=game.owners[id];
+      const owner=reviewPosition?.[id]?.[0]??game.owners[id];
       if(band.dataset.owner===owner)continue;
       band.dataset.owner=owner;
       const key=neutralKey(owner);
@@ -1310,6 +1359,7 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
       band.lastChild.setAttribute('stroke','url(#'+styleFor(owner).hatch+')');
       region.firstChild.textContent=places[id].name+' · '+owner+(key?'':' control');
     }
+    if(reviewPosition)return;
     const selected=exerciseSea?null:selectedPlace();
     const inspectedSea=exerciseSea||(places[selected]?.water?String(parseInt(places[selected].name)):null);
     if(highlightedSea!==inspectedSea){
@@ -1753,5 +1803,5 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
     }
     game=s;focus=id;target=to;selectedType=type;selectedNation=nation;render();
   }
-  return {draw,showObjective,fitObjective,closeObjective};
+  return {draw,showObjective,showReview,fitObjective,closeObjective};
 }

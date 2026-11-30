@@ -51,6 +51,6 @@ export function fireRocket(s,from,random=die){
   if(s.phase!=='combat'||s.raidDefensePending||s.active||s.activeRaid||!o||o.face!=null)throw Error('This rocket attack is unavailable.');
   const before=facilityHits(s,o.to,o.target);o.face=random();o.total=Math.min(damageLimit[o.target],before+o.face);
   ((s.raidDamage??={})[o.to]??={})[o.target]=o.total;
-  s.record.push({rocket:true,raid:true,title:'Rocket · '+places[o.to].name,detail:places[from].name+' rolled '+o.face+' against '+raidFacilityNames[o.target]+'. Added '+(o.total-before)+' damage, now '+o.total+' of '+damageLimit[o.target]+'.'});
+  s.record.push({rocket:true,raid:true,site:o.to,from,title:'Rocket · '+places[o.to].name,detail:places[from].name+' rolled '+o.face+' against '+raidFacilityNames[o.target]+'. Added '+(o.total-before)+' damage, now '+o.total+' of '+damageLimit[o.target]+'.'});
   resumeCombat(s);
 }

@@ -59,7 +59,7 @@ export function launchScrambles(s,flights){
   for(const f of flights){
     const row=s.pieces[f.from].find(([p,t,n])=>p===f.power&&t===f.type&&n>=f.n);
     row[2]-=f.n;s.units[f.from][f.type]-=f.n;
-    s.record.push({title:'Defensive scramble · '+places[f.zone].name,
+    s.record.push({site:f.zone,title:'Defensive scramble · '+places[f.zone].name,
       detail:f.n+' × '+stats[f.type].name+' from '+places[f.from].name+'.',scramblePower:f.power});
   }
 }
@@ -136,7 +136,7 @@ export function recoverScrambles(s){
   for(const flight of atSea)reserve(flight,new Set());
   for(const {f,base} of atSea)land(f,base||null,1);
   for(const {f,id,n} of outcomes.values()){
-    s.record.push({title:id?(f.intercept?'Interceptor recovery · ':'Scramble recovery · ')+places[id].name:f.intercept?'Interceptor lost':'Scrambled aircraft lost',
+    s.record.push({site:f.zone,raid:!!f.intercept,...(!id?{cargoLoss:{defense:{[f.type]:n}}}:{}),title:id?(f.intercept?'Interceptor recovery · ':'Scramble recovery · ')+places[id].name:f.intercept?'Interceptor lost':'Scrambled aircraft lost',
       detail:n+' × '+stats[f.type].name+' from '+places[f.zone].name+
         (id===f.from?' returned to '+places[id].name+'.':id?' diverted to '+places[id].name+' after '+places[f.from].name+' fell.':
           ' lost after '+places[f.from].name+' fell. No friendly landing space was available.'),scramblePower:f.power,scrambleRecovery:true});

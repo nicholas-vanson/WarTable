@@ -38,7 +38,7 @@ export function prepareRaids(s){
     const r=groups.get(o.to);
     for(let i=0;i<n;i++)r.planes.push({order:index,type,target:o.raid});
     alterStack(s,o.from,s.power,type,-n);s.units[o.from][type]=Math.max(0,(s.units[o.from][type]||0)-n);
-    s.record.push({raid:true,title:(o.raid==='escort'?'Escort':'Bombing raid')+' · '+places[o.to].name,
+    s.record.push({raid:true,stage:'combatMove',site:o.to,from:o.from,title:(o.raid==='escort'?'Escort':'Bombing raid')+' · '+places[o.to].name,
       detail:n+' × '+stats[type].name+' from '+places[o.from].name+(o.raid==='escort'?'.':' assigned to '+raidFacilityNames[o.raid].toLowerCase()+'.')});
   }
   if(groups.size){s.raids=[...groups.values()];s.raidDefensePending=s.raids.some(r=>r.interceptors.length);}
@@ -57,7 +57,7 @@ export function confirmInterceptors(s){
       // Preserve the two British economies and any allied guest squadrons.
       const row=s.pieces[r.to].find(([p,t,n])=>p===f.power&&t==='fighter'&&n>=f.assigned);
       row[2]-=f.assigned;s.units[r.to].fighter-=f.assigned;f.remaining=f.assigned;
-      s.record.push({raid:true,scramblePower:f.power,title:'Raid interception · '+places[r.to].name,detail:f.assigned+' fighters assigned to air defense.'});
+      s.record.push({raid:true,raidSite:r.to,scramblePower:f.power,title:'Raid interception · '+places[r.to].name,detail:f.assigned+' fighters assigned to air defense.'});
     }
     if(r.interceptors.some(f=>f.assigned))r.step='attack';
   }
@@ -82,6 +82,11 @@ export function raidLossGroups(r){
   return [];
 }
 function finishRaid(s,r){
+  const attack={},lost={},defenders=r.interceptors.filter(f=>f.assigned).map(f=>[f.power,'fighter',f.assigned]);
+  for(const p of r.planes){attack[p.type]=(attack[p.type]||0)+1;if(p.lost)lost[p.type]=(lost[p.type]||0)+1;}
+  s.record.push({raid:true,raidSite:r.to,outcome:true,title:'Raid complete · '+places[r.to].name,
+    detail:r.outcomes?.length?r.outcomes.map(o=>raidFacilityNames[o.target]+' · '+o.added+' damage').join(', '):'The raid ended before bombing.',
+    opening:{attack,defenders,owner:s.owners[r.to]},losses:{attack:lost,defense:{fighter:r.interceptors.reduce((n,f)=>n+f.assigned-f.remaining,0)}}});
   r.step='done';delete s.activeRaid;
   if(!pendingRaids(s).length)resumeCombat(s);
 }
