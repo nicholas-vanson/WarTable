@@ -8,7 +8,11 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
 .hide-polar-labels .polar-label{visibility:hidden}
 #map:focus:not(:focus-visible),#forces [role="button"]:focus{outline:none}
 #forces [role="button"]:focus-visible:not([aria-pressed="true"])>rect:nth-of-type(2){stroke:#a74d20;stroke-width:3}
-#exerciseHeader{min-height:46px}
+#exerciseHeader{
+  --title-gutter:clamp(12px,2.4vw,36px);
+  min-height:46px;padding-left:max(var(--title-gutter),env(safe-area-inset-left,0px));
+  padding-right:max(var(--title-gutter),env(safe-area-inset-right,0px));
+}
 #boardSettings{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;
   padding:0 3px 0 12px;border:0;background:transparent;color:#f3edd9;
@@ -41,21 +45,32 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
 #mapIntel{letter-spacing:0}
 @media(max-width:1050px){.map-foot:has(#mapIntel:not(:empty)) #coordinates{display:none}}
 
-/* Equal space on either side keeps Orders centered on the viewport. */
-html.installed-board{height:100%;overflow:hidden;background:#22342b}
-.installed-board body{
-  /* Android can report the same system bar as both an inset and a shorter
-     viewport. Take the smallest usable height so it is reserved only once. */
-  position:fixed;inset:0;height:100%;
-  height:calc(100% - max(env(safe-area-inset-bottom,0px),env(safe-area-max-inset-bottom,0px)));
-  max-height:var(--visible-board-height,100%);
-  max-height:min(100svh,var(--visible-board-height,100%));
-  overflow:hidden;padding-top:env(safe-area-inset-top,0px);--nav-bottom-inset:0px;
+html.board-open,html.board-open body{
+  height:100%;overflow:hidden;overflow:clip;overscroll-behavior:none;background:#22342b;
 }
+#boardScreen{
+  --view-top:0px;--view-left:0px;--height-limit:100dvh;
+  --system-bottom:env(safe-area-inset-bottom,0px);
+  /* At high magnification keep controls wide enough to tap and allow horizontal panning. */
+  --board-width:clamp(min(320px,100%),var(--view-width,100%),100%);
+  position:fixed;top:var(--view-top);left:min(var(--view-left),100% - var(--board-width));
+  width:var(--board-width);height:var(--view-height,100%);
+  /* Intersect the visible rectangle with the unobstructed screen. Android can
+     report the same system bar as both a smaller viewport and a safe inset. */
+  max-height:calc(min(var(--height-limit),100% - var(--system-bottom)) - var(--view-top));
+  padding-top:max(0px,calc(env(safe-area-inset-top,0px) - var(--view-top)));
+  display:grid;grid-template:min-content minmax(0,1fr) min-content / minmax(0,1fr);
+  overflow:hidden;overflow:clip;
+}
+@media (display-mode:standalone),(display-mode:fullscreen),(display-mode:minimal-ui){
+  #boardScreen{--height-limit:100svh;--system-bottom:max(env(safe-area-inset-bottom,0px),env(safe-area-max-inset-bottom,0px))}
+}
+#exerciseBoard{min-width:0;overflow:hidden;overflow:clip}
+/* Equal space on either side keeps Orders centered on the viewport. */
 #boardNav{
   --nav-gutter:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));
   flex:none;background:#22342b;color:#f3edd9;border-top:2px solid #b09b70;
-  padding:4px var(--nav-gutter) calc(4px + var(--nav-bottom-inset,env(safe-area-inset-bottom,0px)));
+  padding:4px var(--nav-gutter);
 }
 .board-nav-inner{
   display:grid;grid-template-columns:minmax(0,1fr) clamp(108px,31vw,150px) minmax(0,1fr);
@@ -87,7 +102,7 @@ html.installed-board{height:100%;overflow:hidden;background:#22342b}
   #ordersButton[aria-expanded="true"] .orders-caret{transform:rotate(135deg)}
 }
 @media(max-height:540px) and (orientation:landscape){
-  #boardNav{padding-top:0;padding-bottom:var(--nav-bottom-inset,env(safe-area-inset-bottom,0px))}
+  #boardNav{padding-block:0}
 }
 /* The operations sheet and its menus share the ink, rules and labels of a field ledger. */
 aside, dialog {
@@ -213,6 +228,7 @@ dialog h2{font-size:27px}
   .block-title{margin:11px 0 4px}
 }
 @media(max-width:360px) and (orientation:portrait){
+  #exerciseHeader{--title-gutter:8px}
   header{padding-inline:8px;gap:5px}.brand{gap:4px}.brand .mark{width:19px;height:19px}
   .local{font-size:11px}
 }

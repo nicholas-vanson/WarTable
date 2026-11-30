@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
-<meta name="application-version" content="0.1.105">
+<meta name="application-version" content="0.1.106">
 <meta name="theme-color" content="#202c27"><meta name="description" content="WarTable · Global 1940 Second Edition and local playtest exercises.">
 <title>WarTable · Global 1940</title>
 <link rel="icon" href="./assets/icon-192.png"><link rel="manifest" href="./manifest.webmanifest">
@@ -133,9 +133,10 @@
     <p id="menuError" role="alert" hidden></p>
   </div>
 </dialog>
-<header id="exerciseHeader" hidden><div class="brand"><img class="mark" src="./assets/wartable-mark.svg" alt=""> WarTable</div><span class="divider"></span><h1 class="theater">Western Front</h1><span class="local" id="storage">Local playtest</span>
+<div id="boardScreen" hidden>
+<header id="exerciseHeader"><div class="brand"><img class="mark" src="./assets/wartable-mark.svg" alt=""> WarTable</div><span class="divider"></span><h1 class="theater">Western Front</h1><span class="local" id="storage">Local playtest</span>
 <button type="button" id="boardSettings" aria-haspopup="dialog" aria-controls="menuDialog"><svg class="menu-icon" aria-hidden="true"><use href="#m-settings"/></svg>Settings</button></header>
-<main id="exerciseBoard" hidden>
+<main id="exerciseBoard">
 <section class="board" aria-label="European staff map">
 <svg id="map" role="group" aria-label="Pan or pinch the map. Select a German force and a French destination." tabindex="0">
 <defs>
@@ -251,20 +252,7 @@
 <div id="notice" role="status" aria-live="polite"></div><div id="action"></div>
 </aside>
 </main>
-<dialog id="objectiveAtlas" aria-labelledby="objectiveTitle">
-  <div class="objective-atlas-head">
-    <div><small id="objectivePower"></small><h2 id="objectiveTitle"></h2></div>
-    <button type="button" id="objectiveBack">Back to Guide</button>
-  </div>
-  <div id="objectiveMapHost"></div>
-  <div class="objective-map-key">
-    <div class="objective-map-balance"><strong id="objectiveBonus"></strong><span id="objectivePotential"></span></div>
-    <p id="objectiveCondition"></p><p id="objectiveStatus"></p>
-    <div class="objective-locations"><label for="objectivePlace">Locate</label><select id="objectivePlace"></select></div>
-    <div class="objective-swatches"><span class="met"></span><b id="objectiveMet"></b><span class="unmet"></span><b id="objectiveUnmet"></b></div>
-  </div>
-</dialog>
-<nav id="boardNav" aria-label="Board navigation" hidden>
+<nav id="boardNav" aria-label="Board navigation">
   <div class="board-nav-inner">
     <div class="board-nav-references">
       <button id="exerciseMenu" type="button" aria-label="Main menu">
@@ -292,6 +280,20 @@
     </div>
   </div>
 </nav>
+</div>
+<dialog id="objectiveAtlas" aria-labelledby="objectiveTitle">
+  <div class="objective-atlas-head">
+    <div><small id="objectivePower"></small><h2 id="objectiveTitle"></h2></div>
+    <button type="button" id="objectiveBack">Back to Guide</button>
+  </div>
+  <div id="objectiveMapHost"></div>
+  <div class="objective-map-key">
+    <div class="objective-map-balance"><strong id="objectiveBonus"></strong><span id="objectivePotential"></span></div>
+    <p id="objectiveCondition"></p><p id="objectiveStatus"></p>
+    <div class="objective-locations"><label for="objectivePlace">Locate</label><select id="objectivePlace"></select></div>
+    <div class="objective-swatches"><span class="met"></span><b id="objectiveMet"></b><span class="unmet"></span><b id="objectiveUnmet"></b></div>
+  </div>
+</dialog>
 <dialog id="dialog" aria-labelledby="dialogTitle">
 <div class="dialog-head"><h2 id="dialogTitle"></h2><button id="closeDialog" aria-label="Close">×</button></div>
 <div id="dialogBody"></div>

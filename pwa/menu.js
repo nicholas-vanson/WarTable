@@ -56,23 +56,23 @@ el('menuOrders').onchange=event=>{
 };
 
 if(/^room\/[A-F0-9]{10}$/.test(route)||route==='global'||route.startsWith('exercise/')&&Object.hasOwn(exercises,route.slice('exercise/'.length))){
-  if(matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches){
-    const root=document.documentElement,viewport=window.visualViewport;
-    root.classList.add('installed-board');
+  const screen=el('boardScreen'),viewport=window.visualViewport;
+  document.documentElement.classList.add('board-open');
+  launcher.hidden=true;
+  screen.hidden=false;
+  if(viewport){
     function fitBoard(){
-      // Browser magnification should enlarge the board without reflowing it.
-      if(viewport&&Math.abs(viewport.scale-1)>.01)return;
-      root.style.setProperty('--visible-board-height',Math.floor(viewport?.height||window.innerHeight)+'px');
+      screen.style.setProperty('--view-width',viewport.width+'px');
+      screen.style.setProperty('--view-height',viewport.height+'px');
+      screen.style.setProperty('--view-left',viewport.offsetLeft+'px');
+      screen.style.setProperty('--view-top',viewport.offsetTop+'px');
     }
     fitBoard();
-    viewport?.addEventListener('resize',fitBoard);
+    viewport.addEventListener('resize',fitBoard);
+    viewport.addEventListener('scroll',fitBoard);
     window.addEventListener('resize',fitBoard);
     window.addEventListener('pageshow',fitBoard);
   }
-  launcher.hidden=true;
-  document.getElementById('exerciseHeader').hidden=false;
-  document.getElementById('exerciseBoard').hidden=false;
-  document.getElementById('boardNav').hidden=false;
   try{await import('./app.js');}
   catch(error){document.getElementById('notice').textContent='Could not open this board. '+error.message;document.getElementById('exerciseMenu').onclick=()=>{location.hash=route.startsWith('room/')?'multiplayer':'';};}
 }else{

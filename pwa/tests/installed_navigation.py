@@ -18,24 +18,36 @@ def phone_window(session, width, height, *, smaller_by=0, **insets):
     session.send('Emulation.setSafeAreaInsetsOverride', {'insets': insets})
 
 
-def toolbar(page, usable_height, left=0, right=0):
-    # Check the actual tap locations, including the boundary between Orders and the toolbar.
-    page.wait_for_function("""([bottom,left,right])=>{
+def toolbar(page, usable_height, left=0, right=0, top=0):
+    # Both bars must fit and accept taps in the *same* visible rectangle.
+    page.wait_for_function("""([bottom,left,right,top])=>{
+      const view=visualViewport, header=document.getElementById('exerciseHeader').getBoundingClientRect();
       const nav=document.getElementById('boardNav'), keys=[...nav.querySelectorAll('button')];
       const box=nav.getBoundingClientRect(), board=document.getElementById('exerciseBoard').getBoundingClientRect();
-      return keys.length===5 && Math.abs(box.bottom-bottom)<1.1 && Math.abs(box.top-board.bottom)<1.1 &&
-        keys.every(key=>{
+      const root=document.scrollingElement;
+      return Math.abs(header.top-Math.max(top,view.offsetTop))<1.1 && Math.abs(header.bottom-board.top)<1.1 &&
+        root.scrollTop===0 && root.scrollHeight<=Math.max(innerHeight,root.clientHeight)+1 &&
+        keys.length===5 && Math.abs(box.bottom-bottom)<1.1 && Math.abs(box.top-board.bottom)<1.1 &&
+        [document.getElementById('boardSettings'),...keys].every(key=>{
           const r=key.getBoundingClientRect();
-          return r.height>=44 && r.width>=44 && r.left>=left && r.right<=innerWidth-right+1 &&
-            r.bottom<=bottom && key.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+          return r.height>=44 && r.width>=44 && r.left>=Math.max(left,view.offsetLeft)-1 &&
+            r.right<=Math.min(innerWidth-right,view.offsetLeft+view.width)+1 && r.bottom<=bottom+1 &&
+            key.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
         });
-    }""", arg=[usable_height,left,right], timeout=5000)
+    }""", arg=[usable_height,left,right,top], timeout=5000)
 
 
 def tap(session,button):
     rect=button.bounding_box()
     session.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[
         {'x':rect['x']+rect['width']/2,'y':rect['y']+rect['height']/2}]})
+    session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+
+
+def swipe_up(session, x, start_y, distance):
+    for step in range(9):
+        session.send('Input.dispatchTouchEvent',{'type':'touchMove' if step else 'touchStart',
+                     'touchPoints':[{'x':x,'y':start_y-distance*step/8}]})
     session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
 
 
@@ -70,7 +82,7 @@ def check(url):
 
         for bottom in (24,48):
             phone_window(session,360,740,bottom=bottom,top=24)
-            toolbar(page,740-bottom)
+            toolbar(page,740-bottom,top=24)
         # Android can describe one obstruction through more than one metric.
         phone_window(session,360,740,smaller_by=48,bottom=48,bottomMax=48)
         toolbar(page,692)
@@ -85,6 +97,29 @@ def check(url):
         }""")
         toolbar(page,700)
         page.evaluate("""()=>{delete visualViewport.height;window.dispatchEvent(new Event('pageshow'));}""")
+        toolbar(page,820)
+
+        page.locator('[data-act="begin-turn"]').click()
+        page.locator('#resizePanel').press('Home')
+        panel=page.locator('.panel-scroll')
+        rect=panel.bounding_box()
+        assert panel.evaluate('p=>p.scrollHeight>p.clientHeight && p.scrollTop===0')
+        swipe_up(session,rect['x']+rect['width']/2,rect['y']+rect['height']*.85,rect['height']*.7)
+        page.wait_for_function("document.querySelector('.panel-scroll').scrollTop>0")
+        toolbar(page,820)
+        page.evaluate("window.scrollTo(0,600)")
+        toolbar(page,820)
+
+        # Magnification reduces the visible height even with identical device metrics.
+        session.send('Emulation.setPageScaleFactor',{'pageScaleFactor':1.25})
+        page.wait_for_function("Math.abs(visualViewport.scale-1.25)<.01")
+        toolbar(page,page.evaluate("visualViewport.offsetTop+visualViewport.height"))
+        # Android can pan the visible rectangle without another resize event.
+        bar=page.locator('#boardNav').bounding_box()
+        swipe_up(session,bar['width']/2,bar['y']+bar['height']/2,230)
+        page.wait_for_function("Math.abs(visualViewport.offsetTop+visualViewport.height-innerHeight)<1")
+        toolbar(page,820)
+        session.send('Emulation.setPageScaleFactor',{'pageScaleFactor':1})
         toolbar(page,820)
         tap(session,page.locator('#exerciseMenu'))
         expect(page.locator('#launcher')).to_be_visible()
