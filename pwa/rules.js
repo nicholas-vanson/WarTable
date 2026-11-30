@@ -1,3 +1,4 @@
+import {combatReviewFrame} from './review.js';
 import {validateResearchMoves,rocketsPending} from './research-moves.js';
 import {hasTech,technologyRoll} from './research.js';
 import {checkRaidOrders,prepareRaids,pendingRaids,raidTargets} from './raids.js';
@@ -188,7 +189,7 @@ function landBoat(s,boat){
   for(const [type,n] of Object.entries(boat.units)){
     b.attack[type]=(b.attack[type]||0)+n;b.beachForce[type]=(b.beachForce[type]||0)+n;
   }
-  s.record.push({title:places[boat.coast].name+' landing',detail:'Offloaded '+describe(boat.units)+'.'});
+  s.record.push({site:boat.coast,title:places[boat.coast].name+' landing',detail:'Offloaded '+describe(boat.units)+'.'});
 }
 // Assign cargo to individual transports. Empty transports depart first on a generic fleet order.
 function takeBoat(s,from,id){
@@ -209,7 +210,7 @@ function prepareLandings(s){
     let boatId=carried?.id||s.power+'/'+from+'/'+i;
     while(Object.values(s.embarked||{}).some(group=>group.some(h=>h.id===boatId))||naval.some(order=>order.boat?.id===boatId))boatId+='*';
     const boat={id:boatId,power:s.power,units:{...units},coast:to};
-    s.record.push({title:'Amphibious assault on '+places[to].name,detail:describe(units)+' aboard a transport from '+places[from].name+' · Offload in '+places[zone].name+'.'});
+    s.record.push({stage:'combatMove',site:to,from,title:'Amphibious assault on '+places[to].name,detail:describe(units)+' aboard a transport from '+places[from].name+' · Offload in '+places[zone].name+'.'});
     const fleet=[{from,type:'transport',n:1,path,boat},...escorts];
     if(battle){
       zones.add(zone);coast.offshore??=[];
@@ -244,10 +245,12 @@ function prepareLandings(s){
 }
 export function commit(s){
   validateResearchMoves(s);
+  const frame=combatReviewFrame(s);
   if(s.orders.some(o=>o.landing||o.raid)){
     checkLandingFleets(s);checkRaidOrders(s);
     const draft=structuredClone(s);commitOrders(draft);Object.assign(s,draft);
   }else commitOrders(s);
+  if(frame)(s.reviewFrames??={}).combat=frame;
 }
 function commitOrders(s) {
   check(s.phase==='plan' && (s.orders.length||s.exercise==='global'),'Plan at least one attack before committing.');
@@ -280,7 +283,7 @@ function commitOrders(s) {
   for(const via of new Set(s.orders.filter(o=>!o.landing&&(o.units.tank||combatTech(s,'mechanized')&&o.units.mech_infantry)&&o.via).map(o=>o.via))){
     if(ex.friends[s.power].includes(s.owners[via]))continue;
     const control=ex.occupy(s,via);
-    s.record.push({title:places[via].name,detail:control+' during a blitz.'});
+    s.record.push({stage:'combatMove',site:via,title:places[via].name,detail:control+' during a blitz.'});
   }
   const naval=prepareLandings(s);
   if(s.orders.some(o=>o.raid))prepareRaids(s);
@@ -289,7 +292,7 @@ function commitOrders(s) {
   for(const o of naval)if(o.boat)reservedTransports[o.from]=(reservedTransports[o.from]||0)+1;
   for(const o of [...s.orders.filter(o=>!o.landing&&!o.raid),...naval]) {
     const path=[o.from,...orderPassages(o),o.to].map(id=>places[id].name).join(' → ');
-    s.record.push({title:path,detail:describe(o.units)});
+    s.record.push({stage:'combatMove',site:o.to,from:o.from,title:path,detail:describe(o.units)});
     if(o.via&&(o.units.tank||combatTech(s,'mechanized')&&o.units.mech_infantry)&&ex.friends[s.power].includes(places[o.to].startOwner)){
       for(const [type,n] of Object.entries(o.units)){
         if(!n)continue;
@@ -339,6 +342,8 @@ function resolveUnopposed(s){
   for(const b of s.battles){
     if(s.frenchAward?.status==='pending')break;
     if(b.resolved||b.step!=='ready'||landingWait(s,b).length)continue;
+    b.opening??={attack:{...b.attack},owner:s.owners[b.to],
+      defenders:s.pieces?defendingRows(s,b.to).map(row=>[...row]):Object.entries(s.units[b.to]).filter(([,n])=>n).map(([t,n])=>[s.owners[b.to],t,n])};
     if(s.pieces&&places[b.to].water&&!exerciseOf(s).movement.spaces[b.to].enemyFleet&&
       s.orders.some(o=>o.landing?.path.at(-1)===b.to)&&!defendingRows(s,b.to).length){
       placeSurvivors(s,b,b.to);finishBattle(s,b,'Supported the landing without a sea battle.',undefined,b.to);continue;
@@ -394,7 +399,7 @@ function finishBattle(s,b,result,heldBy,seaDestination){
   b.resolved=true;b.step='done';b.result=result;s.active=null;
   if(s.scrambles&&places[b.to].water)leaveScrambleBattle(s,b);
   if(heldBy)b.heldBy=heldBy;
-  s.record.push({title:places[b.to].name,detail:result,...(heldBy?{heldBy}:{})});
+  s.record.push({site:b.to,opening:b.opening,outcome:true,title:places[b.to].name,detail:result,...(heldBy?{heldBy}:{})});
   if(places[b.to].water&&b.boats){
     for(const boat of b.boats){
       if(seaDestination===b.to&&boat.coast&&b.seaVictory)landBoat(s,boat);
@@ -647,7 +652,7 @@ function settleStrandedDefenders(s,b){
       alterStack(s,id,power,type,seats);s.units[id][type]=(s.units[id][type]||0)+seats;left-=seats;
       if(!left)break;
     }
-    if(left)s.record.push({title:places[zone].name,detail:left+' defending '+stats[type].name+' lost without a landing space.'});
+    if(left)s.record.push({site:zone,cargoLoss:{defense:{[type]:left}},title:places[zone].name,detail:left+' defending '+stats[type].name+' lost without a landing space.'});
   }
 }
 function applyRound(s,b,losses,opening,choice){
@@ -690,7 +695,7 @@ function applyRound(s,b,losses,opening,choice){
       if(loaded.length&&(chosen||hulls<=loaded.length)){
         const id=chosen||loaded.reduce((a,h)=>cargoValue(h)<cargoValue(a)?h:a).id;
         const boat=attacking?loaded.splice(loaded.findIndex(h=>h.id===id),1)[0]:takeBoat(s,b.to,id);
-        s.record.push({title:places[b.to].name+' · Transport sunk',detail:'Cargo lost: '+describe(boat.units)+'.'});
+        s.record.push({site:b.to,cargoLoss:{[attacking?'attack':'defense']:{...boat.units}},title:places[b.to].name+' · Transport sunk',detail:'Cargo lost: '+describe(boat.units)+'.'});
       }
     }
     force[type]--;
@@ -718,7 +723,7 @@ function applyRound(s,b,losses,opening,choice){
     }
   }
   const defender=s.owners[b.to],attacker=exerciseOf(s).attacker;
-  s.record.push({title:places[b.to].name+' · '+(opening?'opening fire · ':'')+'round '+b.round,dice,
+  s.record.push({site:b.to,title:places[b.to].name+' · '+(opening?'opening fire · ':'')+'round '+b.round,dice,
     losses:{attack:ownLost,defense:lost},defender,nationalLosses,
     detail:'Losses — '+attacker+': '+describe(ownLost)+'; '+defender+': '+describe(lost)+'.'});
   if(!count(defenders)&&count(b.attack))captureBattle(s,b,attacker);
@@ -781,7 +786,7 @@ export function rollAttack(s,random=die){
       for(let i=0;i<n;i++)guns.push({...rollUnit(type,stats[type].attack,random),bombard:true});
     }
     b.dice.attack.push(...guns);
-    s.record.push({title:places[b.to].name+' · Offshore bombardment',
+    s.record.push({site:b.to,title:places[b.to].name+' · Offshore bombardment',
       detail:guns.length+' bombardment dice · '+guns.filter(d=>d.hit).length+' hits. Defenders return fire this round.'});
   }
   if(s.pieces)b.dice.defendingPowers=[...new Set(defendingRows(s,b.to).map(([power])=>power))];
@@ -822,7 +827,7 @@ export function retreat(s,origin){
     const staying={...b.beachForce};
     for(const [t,n] of Object.entries(staying))b.attack[t]-=n;
     placeSurvivors(s,b,origin);
-    s.record.push({title:places[b.to].name,detail:'Withdrew '+describe(b.attack)+'. Seaborne troops remain in combat.'});
+    s.record.push({site:b.to,title:places[b.to].name,detail:'Withdrew '+describe(b.attack)+'. Seaborne troops remain in combat.'});
     b.attack=staying;return;
   }
   placeSurvivors(s,b,origin);

@@ -1,3 +1,4 @@
+import {restoreReviewFrame,archiveReviewFrames} from '../review.js';
 import {collectIncome} from '../income.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,7 +37,12 @@ test('unused ground forces reinforce a new capture, aircraft need an original fr
   match.combat.game=beginMobilization(game);
   const next=collectIncome(finishMobilization(match,match.combat.game));assert.equal(next.power,'Russians');assert.equal(next.phase,'briefing');
   assert.equal(next.board.France.units.find(([p,t])=>p==='Germans'&&t==='infantry')[2],4);
-  assert(next.turnReviews[0].record.some(r=>r.title==='Holland Belgium → France'));
+  const history=JSON.parse(JSON.stringify(next.turnReviews[0]));
+  assert(history.record.some(r=>r.title==='Holland Belgium → France'));
+  assert.deepEqual(history.frames.combat.changes.fr,['France',[]]);
+  assert.deepEqual(restoreReviewFrame([history],history.frames.noncombat).changes.fr,['Germany',[['Germans','inf',2]]]);
+  assert.deepEqual(history.frames.noncombat.routes,[{path:['hb','fr'],units:{inf:2}}]);
+  assert.equal(history.record.find(e=>e.outcome).opening.attack.inf,2);
 });
 test('neutral activation changes control only on the projected board and its garrison cannot move again',()=>{
   const {game}=opening();const g=start(game),bulgaria='world-bulgaria';
@@ -106,4 +112,15 @@ test('legacy neutral activations spend opening units and naval routes keep close
   assert(!noncombatRoutes(g,battleship).has(zone(112)));
   assert(!noncombatRoutes(g,move('wg','inf','fr')).has('fr'));
   assert(!noncombatRoutes(g,move(berlin,'factory_major','wg')).size);
+});
+
+test('archived map changes restore an earlier turn and a site returning to its printed setup',()=>{
+  const first={changes:{fr:['France',[]],wg:['Germany',[['Germans','inf',8]]]},routes:[]};
+  const after={changes:{wg:first.changes.wg},routes:[]};
+  const one={frames:archiveReviewFrames([],{combat:first})};
+  const two={frames:archiveReviewFrames([one],{noncombat:after})};
+  assert.equal(two.frames.noncombat.patch.fr,null);
+  const turns=JSON.parse(JSON.stringify([one,two]));
+  assert.deepEqual(restoreReviewFrame(turns,turns[0].frames.combat).changes,first.changes);
+  assert.deepEqual(restoreReviewFrame(turns,turns[1].frames.noncombat).changes,after.changes);
 });

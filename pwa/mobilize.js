@@ -152,7 +152,7 @@ export function finishMobilization(match,s){
   if(plan.assigned<plan.required)throw Error('Assign the remaining units. You can undo a placement to free a production slot.');
   const next=structuredClone(match),record=[...s.record];
   for(const {unit,quantity,to,site} of s.placements){
-    record.push({title:places[to].name,detail:'Mobilized '+quantity+' × '+globalUnits[unit][0]+
+    record.push({stage:'mobilize',site:to,title:places[to].name,detail:'Mobilized '+quantity+' × '+globalUnits[unit][0]+
       (site===to?'':' from '+places[site].name)+'.'});
   }
   for(const {name,wallet,applied} of plan.upgrades){

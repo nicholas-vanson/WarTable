@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
-<meta name="application-version" content="0.1.109">
+<meta name="application-version" content="0.1.110">
 <meta name="theme-color" content="#202c27"><meta name="description" content="WarTable · Global 1940 Second Edition and local playtest exercises.">
 <title>WarTable · Global 1940</title>
 <link rel="icon" href="./assets/icon-192.png"><link rel="manifest" href="./manifest.webmanifest">
@@ -235,7 +235,7 @@
 <image id="worldEngraving" data-src="./assets/world-engraving.svg" x="0" y="0" width="16000" height="7294.4" preserveAspectRatio="none" pointer-events="none"/>
 <g id="europeX"><g id="europeY"><image href="./assets/staff-overview.webp" width="2006" height="1716" pointer-events="none"/>
 <image id="detailPlate" display="none" href="./assets/staff-map.svg" width="2006" height="1716" pointer-events="none"/>
-</g></g><g id="seaZones"></g><g id="controlBands" pointer-events="none"></g><g id="regions"></g><g id="objectiveInk" pointer-events="none" aria-hidden="true"></g><g id="labels" pointer-events="none"></g><g id="routes" pointer-events="none"></g><g id="fronts" pointer-events="none" aria-hidden="true"></g><g id="forces"></g><g id="selection" pointer-events="none"></g>
+</g></g><g id="seaZones"></g><g id="controlBands" pointer-events="none"></g><g id="regions"></g><g id="objectiveInk" pointer-events="none" aria-hidden="true"></g><g id="labels" pointer-events="none"></g><g id="routes" pointer-events="none"></g><g id="fronts" pointer-events="none" aria-hidden="true"></g><g id="forces"></g><g id="reviewInk" pointer-events="none"></g><g id="selection" pointer-events="none"></g>
 </svg>
 <div class="navbox" role="group" aria-label="Map controls">
   <button id="zoomIn" type="button" aria-label="Zoom in" title="Zoom in">
@@ -298,7 +298,8 @@
     <button type="button" id="objectiveBack">Back to Guide</button>
   </div>
   <div id="objectiveMapHost"></div>
-  <div class="objective-map-key">
+  <div class="objective-map-key" id="reviewMapKey" hidden></div>
+  <div class="objective-map-key" id="guideMapKey">
     <div class="objective-map-balance"><strong id="objectiveBonus"></strong><span id="objectivePotential"></span></div>
     <p id="objectiveCondition"></p><p id="objectiveStatus"></p>
     <div class="objective-locations"><label for="objectivePlace">Locate</label><select id="objectivePlace"></select></div>

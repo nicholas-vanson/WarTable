@@ -45,13 +45,13 @@ export function invadeNeutrals(s){
       if(mongo(id)&&opposing==='Axis'&&!sovietInvasion)continue;
       changeUncontrolledStatus(s,id,'Neutral_'+opposing);
     }
-    s.record.push({title:'Strict neutrality violated',detail:exerciseOf(s).attacker+' attacked '+strict.map(id=>places[id].name).join(', ')+'. Eligible remaining strict neutrals now favor the '+opposing+'.'});
+    s.record.push({stage:'politics',title:'Strict neutrality violated',detail:exerciseOf(s).attacker+' attacked '+strict.map(id=>places[id].name).join(', ')+'. Eligible remaining strict neutrals now favor the '+opposing+'.'});
   }
   for(const id of attacked){
     const key=neutralKey(s.owners[id]);
     if(!key||key.startsWith('Joined_'))continue;
     changeUncontrolledStatus(s,id,'Joined_'+opposing);
-    s.record.push({title:places[id].name+' joined the '+opposing,detail:'Its standing army defends. Control goes to the invader only on capture.'});
+    s.record.push({stage:'combatMove',site:id,title:places[id].name+' joined the '+opposing,detail:'Its standing army defends. Control goes to the invader only on capture.'});
   }
 }
 export function settleMongolianPact(s){
@@ -59,7 +59,7 @@ export function settleMongolianPact(s){
   for(const id of Object.keys(s.owners)){
     if(places[id].original==='Mongolians'&&['Mongolians','Neutral_Allies','Joined_Allies'].includes(neutralKey(s.owners[id]))){
       takeFriendlyControl(s,id,'Russians','Soviet Union');
-      s.record.push({title:places[id].name,detail:'Entered Soviet control under the Mongolian defense pact.'});
+      s.record.push({stage:'politics',site:id,title:places[id].name,detail:'Entered Soviet control under the Mongolian defense pact.'});
     }
   }
   s.mongolianPactDue=false;
@@ -100,5 +100,5 @@ export function activateFriendly(s,to,from,type,quantity){
   arrival[2]+=quantity;s.units[to][type]=(s.units[to][type]||0)+quantity;
   s.activationMoves??={};
   const spent=s.activationMoves[from]??={};spent[type]=(spent[type]||0)+quantity;
-  s.record.push({title:places[to].name+' activated by '+nation,detail:quantity+' land unit'+(quantity===1?'':'s')+' entered from '+places[from].name+'. Surviving local forces are now under '+nation+' control.'});
+  s.record.push({stage:'combatMove',site:to,from,title:places[to].name+' activated by '+nation,detail:quantity+' land unit'+(quantity===1?'':'s')+' entered from '+places[from].name+'. Surviving local forces are now under '+nation+' control.'});
 }

@@ -22,18 +22,19 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
 #boardScreen{container-type:inline-size}
 #exerciseHeader.global-turns{
   display:grid;height:auto;column-gap:clamp(10px,1.8vw,26px);row-gap:0;
-  grid-template:"brand caption order session settings" auto / auto auto minmax(0,1fr) auto auto;
+  grid-template:"brand caption session settings" auto "order order order order" auto / auto minmax(0,1fr) auto auto;
+  padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px);
 }
-.global-turns .brand{grid-area:brand}
+.global-turns .brand{grid-area:brand;margin-left:var(--title-gutter)}
 .global-turns .divider{display:none}
 .global-turns .theater{grid-area:caption;display:grid;gap:2px;color:#fbf3dc;font:600 16px/1.1 Georgia,serif}
 .global-turns .theater small{font:500 11px/1.15 system-ui,sans-serif;color:#d1d6c8}
 .global-turns .local{grid-area:session}
-.global-turns #boardSettings{grid-area:settings}
+.global-turns #boardSettings{grid-area:settings;margin-right:var(--title-gutter)}
 #turnOrder{
   grid-area:order;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));
-  list-style:none;margin:0;padding:0;width:100%;max-width:48rem;justify-self:center;
-  border:1px solid #697462;border-radius:2px;overflow:hidden;
+  list-style:none;margin:0;padding:0;width:100%;
+  border-top:1px solid #697462;overflow:hidden;
 }
 #turnOrder li{
   position:relative;padding:4px 0 5px;text-align:center;color:#e4e6da;
@@ -48,11 +49,11 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
 @container (max-width:800px){
   #exerciseHeader.global-turns{
     grid-template:"brand caption settings" auto "session caption settings" auto "order order order" auto / auto minmax(0,1fr) auto;
-    padding-block:2px 4px;column-gap:clamp(6px,2.5vw,18px);
+    padding-block:2px 0;column-gap:clamp(6px,2.5vw,18px);
   }
   .global-turns .brand{align-self:end;font-size:21px;gap:5px}
   .global-turns .brand .mark{width:21px;height:21px}
-  .global-turns .local{margin:0;align-self:start;font-size:10px;line-height:1.2}
+  .global-turns .local{margin:0 0 0 var(--title-gutter);align-self:start;font-size:10px;line-height:1.2}
   .global-turns .local::before{width:5px;height:5px;margin-right:4px}
   .global-turns .theater{padding-inline-start:9px;border-inline-start:1px solid #697462}
   #turnOrder{max-width:none}
@@ -723,3 +724,30 @@ main.panel-closed{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(
 #setupSeats h3{margin:14px 0 4px;font:700 14px Georgia,serif;color:#45543f}
 .setup-seat{justify-content:space-between;font-size:14px}
 @media(max-width:540px){#setupSeats{grid-template-columns:1fr;gap:0}.setup-seat{padding:2px 0}.setup-seat select{width:46%}}
+
+#objectiveAtlas[data-review] .objective-boundary{stroke:#655225;fill:#e2b44d;fill-opacity:.09;stroke-dasharray:none}
+#objectiveAtlas[data-review] #objectiveInk [data-met="false"] .objective-boundary{fill:none;stroke:#827657;stroke-width:1}
+#objectiveAtlas[data-review="live"] :is(#forces,#fronts,#routes){display:inline}
+#objectiveAtlas[data-review] .objective-caption{font-weight:700}
+#objectiveAtlas[data-review] #mapNotice{display:none}
+#reviewMapKey strong{font-family:Georgia,serif}
+#reviewMapKey p{margin:.25em 0}
+#journalTree details{border-top:1px solid #b8b49f}
+#journalTree summary{cursor:pointer;padding:9px 4px;min-height:40px;line-height:1.35;overflow-wrap:anywhere}
+#journalTree summary small{font:500 12px/1.3 system-ui,sans-serif;color:#535d51;margin-left:.6em}
+#journalTree .journal-year>summary{font:bold 21px/1.35 Georgia,serif;color:#304535}
+#journalTree .journal-round>summary,#journalTree .journal-turn>summary{font-weight:650}
+#journalTree details>div{margin-left:clamp(4px,1.1vw,12px);padding-left:5px;border-left:1px solid #d4cfb9}
+#journalTree .review-item{margin:3px 0}
+.journal-tools{display:flex;gap:6px;flex-wrap:wrap;margin:.45rem 0}
+.journal-tools button{min-height:40px}
+.journal-forces{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;margin:.5em 0}
+.journal-forces p{margin:3px 0}
+#reviewMapKey summary{cursor:pointer;min-height:40px;padding-block:10px;font-weight:600}
+#fitReviewRoutes{margin:3px 0;min-height:40px}
+.journal-forces section{padding:6px 8px;background:#ebe8d8;border-top:2px solid #6f745c}
+#journalTree .journal-forces p{margin:1px 0}
+.journal-units{width:100%;border-collapse:collapse;font:12px/1.3 system-ui,sans-serif}
+.journal-units :is(th,td){padding:4px 2px;border-bottom:1px solid #d3cdbb;text-align:center}
+.journal-units th:first-child[scope]{text-align:left}
+.journal-units th[scope=row]{font-weight:500}

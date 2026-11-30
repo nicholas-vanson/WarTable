@@ -1,3 +1,5 @@
+import {restoreReviewFrame} from './review.js';
+import {createJournal} from './journal.js';
 import {lanRequest,lanSeats,lanToken} from './lan.js';
 import {computerDecision,computerPhases,advanceComputer} from './computer.js';
 import {lanDecision,lanSide} from './lan-game.js';
@@ -33,7 +35,7 @@ const isGlobal=!!roomCode||boardRoute==='global';
 const exerciseId=isGlobal?'global':boardRoute.slice('exercise/'.length);
 const globalBoard=isGlobal?await loadGlobalBoard(roomState?.match):null;
 if(globalBoard)restoreChineseStatement(globalBoard.match);
-let mapReady,objectiveView=null;
+let mapReady,objectiveView=null,journalView=null,journal=null;
 let lastGlobalSave=isGlobal&&!roomCode?localStorage.getItem(globalKey):null;
 const key=isGlobal?globalKey:exerciseId==='west'?'wartable.western-front.v1':'wartable.exercise.'+exerciseId+'.v1';
 const exercise=exercises[exerciseId],{attacker,defender}=exercise;
@@ -257,7 +259,7 @@ function unitLine(units,nation){
   return Object.keys(units).filter(k=>units[k]>0).map(k=>unitCounter(k,units[k],nation)).join(' ')||'no units';
 }
 // The local journal stores sentences. Render counts in existing saved reviews as counters too.
-function reviewDetail(detail,attacking=attacker,heldBy){
+function reviewDetail(detail='',attacking=attacker,heldBy){
   if(detail.includes(' held with ')){
     if(!heldBy)return esc(detail);
     return esc(detail.split(' held with ')[0])+' held with '+Object.entries(nationalArmies(heldBy)).map(([nation,units])=>
@@ -1281,7 +1283,7 @@ function applyRoom(packet,own=false,after){
   if($('dialog').open&&$('warReport'))refreshWarReport();
 }
 async function refreshRoom(){
-  if(roomBusy||roomPolling||document.hidden)return;
+  if(roomBusy||roomPolling||document.hidden||journalView||$('dialog').open&&$('journalTree'))return;
   const revision=roomState.revision;roomPolling=true;
   try{
     const p=await lanRequest('rooms/'+roomCode+'?since='+revision,roomSeat.token);
@@ -1467,7 +1469,7 @@ function render(){
   else if(s.phase==='mobilize')$('panel').innerHTML=mobilizePanel();
   else if(s.phase==='income')$('panel').innerHTML=incomePanel();
   else{
-    $('panel').innerHTML=title(isGlobal?'Combat review':'Exercise review','Committed attacks and resolved outcomes.')+timeline();
+    $('panel').innerHTML=title(isGlobal?'Combat review':'Exercise review','Committed attacks and resolved outcomes.')+btn('Review this turn','final-review','secondary');
     $('action').innerHTML=isGlobal?btn('Begin noncombat move','begin-noncombat','primary'):btn('Start another exercise','reset');
   }
   updateBattleForces();
@@ -1630,6 +1632,14 @@ async function showObjectiveMap(button){
 $('objectivePlace').onchange=()=>objectiveView?.controller.fitObjective($('objectivePlace').value);
 $('objectiveBack').onclick=()=>$('objectiveAtlas').close();
 $('objectiveAtlas').addEventListener('close',()=>{
+  if(journalView){
+    const {controller,button,mapLabel}=journalView;journalView=null;
+    $('exerciseBoard').prepend(document.querySelector('.board'));
+    delete $('objectiveAtlas').dataset.review;$('guideMapKey').hidden=false;$('reviewMapKey').hidden=true;
+    $('objectiveBack').textContent='Back to Guide';$('map').setAttribute('aria-label',mapLabel);
+    $('recenter').setAttribute('aria-label','Center on the active front');$('recenter').title='Center on the active front';
+    controller.closeObjective();render();button.focus({preventScroll:true});return;
+  }
   if(!objectiveView)return;
   const {controller,wallet,label,mapLabel}=objectiveView;
   objectiveView=null;
@@ -1652,6 +1662,8 @@ $('dialogBody').addEventListener('click',e=>{
     }
     return;
   }
+  const journalButton=e.target.closest('[data-journal-map]');
+  if(journalButton){showJournalMap(journalButton);return;}
   const mapButton=e.target.closest('[data-objective]');
   if(mapButton)showObjectiveMap(mapButton);
 });
@@ -1975,15 +1987,39 @@ function refreshWarReport(){
 }
 $('warStatus').onclick=()=>showDialog('War Status','<section id="warReport" aria-label="Allies and Axis comparison">'+currentWarChart()+'</section>');
 $('journal').onclick=()=>{
-  const current=finished()?'<h3>'+esc(globalBoard.match.victory.side==='Axis'?'Axis victory':'Allied victory')+' · Round '+globalBoard.match.victory.round+'</h3>':['review','noncombat','mobilize','income'].includes(s.phase)?timeline()||'<p>No combat was recorded.</p>':timeline(s.record.filter(e=>e.research||e.declaration||e.capital||e.frenchUnits||e.scramblePower||e.raid))+'<p>The current combat review opens after all battles are resolved.</p>';
-  const previous=(globalBoard?.match.turnReviews||[]).slice().reverse().map((turn,index)=>{
-    const nation=globalPowers[turn.power];
-    const open=index===0&&(finished()||turn.controller==='computer');
-    return '<details class="review-item review-round" '+(open?'open':'')+'><summary>'+seasonForRound(turn.round)+' · '+nation+(turn.controller==='computer'?' · Computer':'')+'</summary>'+
-      (timeline(turn.record,nation)||'<p>No combat was recorded.</p>')+'</details>';
-  }).join('');
-  showDialog(isGlobal?'Game review':'Exercise review',current+previous);
+  const match=globalBoard?.match;
+  const turns=(match?.turnReviews||[]).slice().reverse().map(t=>({...t,nation:globalPowers[t.power]}));
+  if(!finished())turns.unshift({power:s.power,nation:attacker,round:match?.round||1,controller:match?.controllers[match.power],
+    current:true,record:s.record,frames:s.reviewFrames,battles:s.battles});
+  journal=createJournal(turns,exercisePlaces,timeline);
+  const victory=finished()?'<h3>'+esc(match.victory.side==='Axis'?'Axis victory':'Allied victory')+' · Round '+match.victory.round+'</h3>':'';
+  showDialog(isGlobal?'Game review':'Exercise review',victory+journal.html);
 };
+$('dialogBody').addEventListener('toggle',event=>{
+  if(event.target.closest('#journalTree'))journal?.expand(event.target);
+},true);
+async function showJournalMap(button){
+  const item=journal?.maps[Number(button.dataset.journalMap)];
+  const controller=await mapReady?.catch(()=>null);
+  if(!item||!controller||!button.isConnected||!$('dialog').open||journalView)return;
+  const rewind=button.hasAttribute('data-rewind'),frame=rewind?restoreReviewFrame(globalBoard?.match.turnReviews||[],item.frame):null,modal=$('objectiveAtlas');
+  journalView={controller,button,mapLabel:$('map').getAttribute('aria-label')};
+  modal.dataset.review=rewind?'history':'live';
+  $('guideMapKey').hidden=true;$('reviewMapKey').hidden=false;
+  $('objectivePower').textContent=item.nation+' · Round '+item.round+' · '+(rewind?'Historical preview':'Current board');
+  $('objectiveTitle').textContent=item.label;
+  $('objectiveBack').textContent='Back to Review';
+  const routes=rewind?item.legs:[];
+  $('reviewMapKey').innerHTML='<strong>'+esc(places[item.site].name)+'</strong><p>'+
+    (rewind?'Position before '+(item.phase==='Noncombat moves'?'noncombat moves':'combat moves')+' were committed.':'Current position on the board.')+'</p>'+
+    (routes.length?'<button class="secondary" id="fitReviewRoutes">Fit all routes</button><details><summary>Planned routes · '+routes.length+'</summary>'+
+      routes.map(r=>'<p>'+esc(r.path.map(id=>places[id].name).join(' → '))+' · '+esc(r.rocket?'Rocket':describe(r.units))+'</p>').join('')+'</details>':'');
+  if($('fitReviewRoutes'))$('fitReviewRoutes').onclick=()=>controller.fitObjective();
+  $('objectiveMapHost').append(document.querySelector('.board'));modal.showModal();
+  $('recenter').setAttribute('aria-label','Fit review locations');$('recenter').title='Fit review locations';
+  $('map').setAttribute('aria-label',item.label+' · '+(rewind?'Historical preview':'Current board')+'. Pan or zoom to explore.');
+  controller.showReview(item.site,frame,routes);
+}
 function fieldGuideCopy(){
   const navigation='<p>Pan with one finger. '+(isGlobal?'The global map wraps east and west. ':'')+
     'Double-tap a territory or sea zone to center it and zoom in slightly. Pinch or use the magnifying glasses to zoom. The crosshair centers the active front. The framed map shows the whole theater. Tap Orders in the center of the bottom bar to show or hide the sheet. Drag its grip to resize it.</p>';
