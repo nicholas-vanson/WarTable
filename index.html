@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
-<meta name="application-version" content="0.1.108">
+<meta name="application-version" content="0.1.109">
 <meta name="theme-color" content="#202c27"><meta name="description" content="WarTable · Global 1940 Second Edition and local playtest exercises.">
 <title>WarTable · Global 1940</title>
 <link rel="icon" href="./assets/icon-192.png"><link rel="manifest" href="./manifest.webmanifest">
@@ -144,7 +144,8 @@
 </dialog>
 <div id="boardScreen" hidden>
 <header id="exerciseHeader"><div class="brand"><img class="mark" src="./assets/wartable-mark.svg" alt=""> WarTable</div><span class="divider"></span><h1 class="theater">Western Front</h1><span class="local" id="storage">Local playtest</span>
-<button type="button" id="boardSettings" aria-haspopup="dialog" aria-controls="menuDialog"><svg class="menu-icon" aria-hidden="true"><use href="#m-settings"/></svg>Settings</button></header>
+<ol id="turnOrder" aria-label="National turn order" hidden></ol>
+<button type="button" id="boardSettings" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="menuDialog"><svg class="menu-icon" aria-hidden="true"><use href="#m-settings"/></svg><span>Settings</span></button></header>
 <main id="exerciseBoard">
 <section class="board" aria-label="European staff map">
 <svg id="map" role="group" aria-label="Pan or pinch the map. Select a German force and a French destination." tabindex="0">
