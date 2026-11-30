@@ -49,7 +49,7 @@ export function startGlobalPlaytest(setup,controllers,settings){
   }
   return match;
 }
-const turnOrder=Object.keys(globalPowers);
+export const turnOrder=Object.keys(globalPowers);
 export function seasonForRound(round){
   const index=round-1,year=1940+Math.floor(index/4);
   const season=['Spring','Summer','Autumn','Winter'][index%4];

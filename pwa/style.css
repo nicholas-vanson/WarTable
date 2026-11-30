@@ -19,6 +19,50 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
   font:600 13px/1.1 system-ui,sans-serif;
 }
 #boardSettings .menu-icon{width:19px;height:19px;color:#dec99c}
+#boardScreen{container-type:inline-size}
+#exerciseHeader.global-turns{
+  display:grid;height:auto;column-gap:clamp(10px,1.8vw,26px);row-gap:0;
+  grid-template:"brand caption order session settings" auto / auto auto minmax(0,1fr) auto auto;
+}
+.global-turns .brand{grid-area:brand}
+.global-turns .divider{display:none}
+.global-turns .theater{grid-area:caption;display:grid;gap:2px;color:#fbf3dc;font:600 16px/1.1 Georgia,serif}
+.global-turns .theater small{font:500 11px/1.15 system-ui,sans-serif;color:#d1d6c8}
+.global-turns .local{grid-area:session}
+.global-turns #boardSettings{grid-area:settings}
+#turnOrder{
+  grid-area:order;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));
+  list-style:none;margin:0;padding:0;width:100%;max-width:48rem;justify-self:center;
+  border:1px solid #697462;border-radius:2px;overflow:hidden;
+}
+#turnOrder li{
+  position:relative;padding:4px 0 5px;text-align:center;color:#e4e6da;
+  font:600 11px/1 monospace;letter-spacing:.04em;
+}
+#turnOrder li+li{border-inline-start:1px solid #526053}
+#turnOrder li::after{
+  content:"";position:absolute;inset:auto 23% 0;height:2px;background:var(--national-paper);
+}
+#turnOrder li[aria-current]{background:#eddaaa;color:#202d27;font-weight:800}
+#turnOrder li[aria-current]::after{inset-inline:0;height:3px;background:#b38a42}
+@container (max-width:800px){
+  #exerciseHeader.global-turns{
+    grid-template:"brand caption settings" auto "session caption settings" auto "order order order" auto / auto minmax(0,1fr) auto;
+    padding-block:2px 4px;column-gap:clamp(6px,2.5vw,18px);
+  }
+  .global-turns .brand{align-self:end;font-size:21px;gap:5px}
+  .global-turns .brand .mark{width:21px;height:21px}
+  .global-turns .local{margin:0;align-self:start;font-size:10px;line-height:1.2}
+  .global-turns .local::before{width:5px;height:5px;margin-right:4px}
+  .global-turns .theater{padding-inline-start:9px;border-inline-start:1px solid #697462}
+  #turnOrder{max-width:none}
+  #turnOrder li{padding-block:3px 4px}
+}
+@container (max-width:380px){
+  .global-turns #boardSettings{width:44px;padding:0;justify-self:end}
+  .global-turns #boardSettings span{display:none}
+  .global-turns .theater{font-size:14px}
+}
 .navbox{
   position:absolute;right:14px;bottom:43px;display:grid;grid-template-columns:repeat(2,44px);gap:1px;
   background:#7d8269;border:1px solid #b4a079;border-radius:3px;overflow:hidden;box-shadow:0 2px 6px #24362a55;

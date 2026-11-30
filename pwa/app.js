@@ -17,7 +17,7 @@ import {beginNoncombat,noncombatPosition,noncombatRoutes} from './noncombat.js';
 import {asPassages,orderPassages,samePassages} from './movement.js';
 import {ordersPanelKey,reducedMotion} from './preferences.js';
 import {neutralKey,strictKey,allianceOf,hostileNeutral} from './neutral-rules.js';
-import {controllerLabel,unitPrice,globalKey,loadGlobalBoard,saveGlobalPosition,purchaseGroups,spendingEconomies,purchasePlan,eligibleShipRepairs,changePurchase,changeFacilityOrder,confirmPurchase,openingAddress,seasonForRound,nextPower,globalUnits,boardUnitType,isFacility,globalPowers,ownerNames,nationalArmies} from './global-game.js';
+import {controllerLabel,unitPrice,globalKey,loadGlobalBoard,saveGlobalPosition,purchaseGroups,spendingEconomies,purchasePlan,eligibleShipRepairs,changePurchase,changeFacilityOrder,confirmPurchase,openingAddress,seasonForRound,nextPower,turnOrder,globalUnits,boardUnitType,isFacility,globalPowers,ownerNames,nationalArmies} from './global-game.js';
 import {combatTech,frenchReinforcements,frenchReinforcementCost,changeFrenchDraft,placeFrenchAward,places,stats,types,exercises,adjectives,newGame,count,describe,available,plan,commit,chooseBattle,currentBattle,mobileTypes,aircraft,targetsFor,movementFor,flightRecoveries,defendingRows,openingFireKind,rollOpening,casualtyLimits,retreatSites,rollAttack,rollDefense,casualties,retreat,theaterVictoryCities} from './rules.js';
 import {drawFormationNames} from './formation-names.js';
 import {atlas,styleFor} from './map.js';
@@ -1408,7 +1408,28 @@ function renderComputer(power){
   draw(position,null,null,null,layoutSeed,null,m.phase==='briefing',null);
   scheduleComputer();
 }
+const powerAbbreviations={'':'All',Germans:'GER',Russians:'USSR',Japanese:'JPN',Americans:'USA',
+  Chinese:'CHN',British:'UK',Italians:'ITA',ANZAC:'ANZ',French:'FRA'};
+let displayedTurn;
+function renderTurnOrder(){
+  if(!globalBoard)return;
+  const {power,round,controllers,victory}=globalBoard.match;
+  const caption=victory?(victory.side==='Axis'?'Axis victory':'Allied victory'):globalPowers[power]+(power==='Americans'?'’ turn':'’s turn');
+  const detail='Round '+(victory?.round??round)+(victory?'':' · '+controllerLabel(controllers[power]));
+  if(displayedTurn===caption+detail)return;
+  displayedTurn=caption+detail;
+  const header=$('exerciseHeader'),order=$('turnOrder');
+  header.classList.add('global-turns');
+  header.querySelector('.theater').innerHTML='<strong>'+esc(caption)+'</strong><small>'+esc(detail)+'</small>';
+  order.innerHTML=turnOrder.map(id=>{
+    const name=globalPowers[id],current=!victory&&id===power;
+    return '<li aria-label="'+esc(name)+'" title="'+esc(name)+'"'+(current?' aria-current="step"':'')+
+      ' style="--national-paper:'+styleFor(name).paper+'">'+powerAbbreviations[id]+'</li>';
+  }).join('');
+  order.hidden=false;
+}
 function render(){
+  renderTurnOrder();
   const computer=localComputer();
   if(computer){renderComputer(computer);return;}
   stopHold();$('action').innerHTML='';
@@ -1507,8 +1528,6 @@ function render(){
   else bindHold($('hold'),()=>roomSend('commit')||run(()=>{commit(s);ui=freshUI();}));
 }
 const guideTabs={objectives:'Objectives',politics:'Politics',technology:'Technology',rules:'How to play'};
-const guidePowerLabels={'':'All',Germans:'GER',Russians:'USSR',Japanese:'JPN',Americans:'USA',
-  Chinese:'CHN',British:'UK',Italians:'ITA',ANZAC:'ANZ',French:'FRA'};
 let guidePower,guideTechPower;
 function openFieldGuide(power=globalBoard.match.power){
   guidePower=power;guideTechPower='';
@@ -1516,7 +1535,7 @@ function openFieldGuide(power=globalBoard.match.power){
     '" data-section="'+id+'" aria-controls="guideContent">'+name+'</button>').join('');
   const nations=[['','All powers'],...Object.entries(globalPowers)].map(([id,name])=>{
     return '<button type="button" role="tab" id="guide-nation-'+(id||'all')+'" data-guide-power="'+id+
-      '" aria-controls="guidePage" aria-label="'+esc(name)+'" title="'+esc(name)+'">'+esc(guidePowerLabels[id])+'</button>';
+      '" aria-controls="guidePage" aria-label="'+esc(name)+'" title="'+esc(name)+'">'+esc(powerAbbreviations[id])+'</button>';
   }).join('');
   showDialog('Field guide','<div id="guideTabs" role="tablist" aria-label="Field guide sections">'+tabs+
     '</div><div id="guideContent" role="tabpanel"><div id="guideContext">'+
@@ -1957,9 +1976,10 @@ function refreshWarReport(){
 $('warStatus').onclick=()=>showDialog('War Status','<section id="warReport" aria-label="Allies and Axis comparison">'+currentWarChart()+'</section>');
 $('journal').onclick=()=>{
   const current=finished()?'<h3>'+esc(globalBoard.match.victory.side==='Axis'?'Axis victory':'Allied victory')+' · Round '+globalBoard.match.victory.round+'</h3>':['review','noncombat','mobilize','income'].includes(s.phase)?timeline()||'<p>No combat was recorded.</p>':timeline(s.record.filter(e=>e.research||e.declaration||e.capital||e.frenchUnits||e.scramblePower||e.raid))+'<p>The current combat review opens after all battles are resolved.</p>';
-  const previous=(globalBoard?.match.turnReviews||[]).slice().reverse().map(turn=>{
+  const previous=(globalBoard?.match.turnReviews||[]).slice().reverse().map((turn,index)=>{
     const nation=globalPowers[turn.power];
-    return '<details class="review-item review-round" '+(finished()&&turn===globalBoard.match.turnReviews.at(-1)?'open':'')+'><summary>'+seasonForRound(turn.round)+' · '+nation+(turn.controller==='computer'?' · Computer':'')+'</summary>'+
+    const open=index===0&&(finished()||turn.controller==='computer');
+    return '<details class="review-item review-round" '+(open?'open':'')+'><summary>'+seasonForRound(turn.round)+' · '+nation+(turn.controller==='computer'?' · Computer':'')+'</summary>'+
       (timeline(turn.record,nation)||'<p>No combat was recorded.</p>')+'</details>';
   }).join('');
   showDialog(isGlobal?'Game review':'Exercise review',current+previous);
