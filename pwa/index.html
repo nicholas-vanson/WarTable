@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
-<meta name="application-version" content="0.1.107">
+<meta name="application-version" content="0.1.108">
 <meta name="theme-color" content="#202c27"><meta name="description" content="WarTable · Global 1940 Second Edition and local playtest exercises.">
 <title>WarTable · Global 1940</title>
 <link rel="icon" href="./assets/icon-192.png"><link rel="manifest" href="./manifest.webmanifest">
@@ -90,9 +90,17 @@
   <div class="menu-dialog-body">
     <section id="setupWindow" hidden>
       <p class="form-intro">Global 1940 · Second Edition</p>
-      <dl class="setup-list"><div><dt>Board</dt><dd>Full world map</dd></div><div><dt>Opening power</dt><dd>Germany · Round 1</dd></div></dl>
-      <label class="setting-row"><strong>Use optional Research &amp; Development</strong><input id="enableResearch" type="checkbox" checked></label>
-      <p class="dialog-note">All nine powers start with Player 1 on this device. You can assign local players in the board’s Guide.</p>
+      <fieldset class="setup-victory"><legend>Victory conditions</legend>
+        <label><input type="radio" name="victoryMode" value="standard" checked><span><strong>Standard victory</strong><small>For a full round, Axis needs 8 European or 6 Pacific cities. Allies need Berlin, Rome and Tokyo. The winner must retain a home capital.</small></span></label>
+        <label><input type="radio" name="victoryMode" value="total"><span><strong>Total victory</strong><small>Either side holds all 19 victory cities for a full round.</small></span></label>
+      </fieldset>
+      <fieldset><legend>Who commands each power?</legend>
+        <div class="seat-presets"><button type="button" data-seats="Axis">Play as Axis</button><button type="button" data-seats="Allies">Play as Allies</button><button type="button" data-seats="human">All human</button></div>
+        <p class="hint">Side presets give Player 1 that side and the computer its opponent. Players share this device. Assignments apply for the whole match.</p>
+        <div id="setupSeats"></div>
+      </fieldset>
+      <label class="setting-row" id="computerStyleRow" hidden><strong>Computer strategy</strong><select id="computerStyle"><option value="balanced">Balanced</option><option value="cautious">Cautious</option></select></label>
+      <label class="setting-row"><strong>Optional Research &amp; Development</strong><input id="enableResearch" type="checkbox" checked></label>
       <p id="replaceNote" class="save-notice" hidden>Starting a new game will replace the global match saved on this device.</p>
       <div class="dialog-actions"><button class="plain-action" id="cancelGame">Cancel</button><button class="ink-action" id="startGame">Start local game</button></div>
     </section>

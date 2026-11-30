@@ -1,4 +1,5 @@
 import {lanRequest,lanSeats,lanToken} from './lan.js';
+import {computerDecision,computerPhases,advanceComputer} from './computer.js';
 import {lanDecision,lanSide} from './lan-game.js';
 import {breakthroughs,hasTech,canResearch,researchWallets,buyResearch,discover,finishResearch} from './research.js';
 import {researchRoutes,dropRoom,queueDrop,queueRocket,rocketsPending,fireRocket} from './research-moves.js';
@@ -16,7 +17,7 @@ import {beginNoncombat,noncombatPosition,noncombatRoutes} from './noncombat.js';
 import {asPassages,orderPassages,samePassages} from './movement.js';
 import {ordersPanelKey,reducedMotion} from './preferences.js';
 import {neutralKey,strictKey,allianceOf,hostileNeutral} from './neutral-rules.js';
-import {unitPrice,globalKey,loadGlobalBoard,saveGlobalPosition,purchaseGroups,spendingEconomies,purchasePlan,eligibleShipRepairs,changePurchase,changeFacilityOrder,confirmPurchase,openingAddress,seasonForRound,nextPower,globalUnits,boardUnitType,isFacility,globalPowers,ownerNames,nationalArmies} from './global-game.js';
+import {controllerLabel,unitPrice,globalKey,loadGlobalBoard,saveGlobalPosition,purchaseGroups,spendingEconomies,purchasePlan,eligibleShipRepairs,changePurchase,changeFacilityOrder,confirmPurchase,openingAddress,seasonForRound,nextPower,globalUnits,boardUnitType,isFacility,globalPowers,ownerNames,nationalArmies} from './global-game.js';
 import {combatTech,frenchReinforcements,frenchReinforcementCost,changeFrenchDraft,placeFrenchAward,places,stats,types,exercises,adjectives,newGame,count,describe,available,plan,commit,chooseBattle,currentBattle,mobileTypes,aircraft,targetsFor,movementFor,flightRecoveries,defendingRows,openingFireKind,rollOpening,casualtyLimits,retreatSites,rollAttack,rollDefense,casualties,retreat,theaterVictoryCities} from './rules.js';
 import {drawFormationNames} from './formation-names.js';
 import {atlas,styleFor} from './map.js';
@@ -172,7 +173,7 @@ function selectTarget(id){
   addStackOrder(id);
 }
 function pick(id,type,origin,nation){
-  if(inResearch()||!roomCanAct())return;
+  if(inResearch()||localComputer()||!roomCanAct())return;
   if(s.frenchAward?.status==='pending'||ui.assault?.to||ui.raidTo||ui.raidResult)return;
   if(!id){run(()=>{ui=freshUI();});return;}
   if(finished()||inBriefing()||inPurchase()||s.phase==='income'){
@@ -1050,7 +1051,7 @@ function victoryPanel(){
   const match=globalBoard.match,v=match.victory;
   $('action').innerHTML=btn('Open game review','final-review','primary');
   return title(v.side==='Axis'?'Axis victory':'Allied victory','Round '+v.round+' · Start of '+globalPowers[v.since.power]+'’s turn')+
-    '<p>'+esc(v.side==='Axis'?'The Axis held at least '+v.need+' victory cities in '+(v.key==='pacific'?'the Pacific':'Europe'):'The Allies held Berlin, Rome and Tokyo')+
+    '<p>'+esc(v.key?.startsWith('total')?v.side+' held all 19 victory cities':v.side==='Axis'?'The Axis held at least '+v.need+' victory cities in '+(v.key==='pacific'?'the Pacific':'Europe'):'The Allies held Berlin, Rome and Tokyo')+
     ' from '+globalPowers[v.since.power]+'’s turn in round '+v.since.round+' through the start of its next turn.</p>'+
     ledgerLine('Deciding cities',v.cities.length,v.cities.join(', '))+ledgerLine('Home capitals held',v.capitals.length,v.capitals.join(', '))+
     (ui.inspect?inspectionPanel('Back to victory'):'');
@@ -1186,7 +1187,7 @@ function frenchAwardPanel(){
   const count=Object.values(draft).reduce((n,v)=>n+v,0);
   $('action').innerHTML='<button id="placeFrenchAward" class="primary hold-to-confirm">'+
     (count?'Hold to place '+count+' French unit'+(count===1?'':'s')+' in Paris':'Hold to decline reinforcements')+'</button>';
-  return title('Paris liberated','Player '+globalBoard.match.controllers.French+' controls France. Choose up to 12 IPCs of French units to place in France now.')+
+  return title('Paris liberated',controllerLabel(globalBoard.match.controllers.French)+' controls France. Choose up to 12 IPCs of French units to place in France now.')+
     '<div class="income-balance" aria-live="polite"><span>Reinforcements</span><b>'+spent+' of 12 IPCs selected</b></div>'+
     frenchReinforcements.map(type=>orderRow({unit:type,name:stats[type].name,caption:stats[type].cost+' IPCs',quantity:draft[type]||0,
       plus:stats[type].cost<=left,operation:'french-unit',nation:'France'})).join('')+
@@ -1354,7 +1355,62 @@ function roomButton(act,b){
   }
 }
 
+let computerTimer,computerPaused=false,computerError='',boardReady=false;
+function localComputer(){return isGlobal&&!roomCode&&computerDecision(globalBoard.match);}
+function computerMayMove(){
+  return boardReady&&!computerPaused&&!computerError&&!document.hidden&&location.hash==='#global'&&
+    !$('boardScreen').hidden&&!document.querySelector('dialog[open]')&&localComputer();
+}
+function scheduleComputer(){
+  if(computerTimer||!computerMayMove())return;
+  computerTimer=setTimeout(async()=>{
+    const persist=()=>{
+      if(!computerMayMove())return;
+      if(localStorage.getItem(key)!==lastGlobalSave){location.reload();return;}
+      const previous=globalBoard.match;
+      const next=advanceComputer(previous,globalBoard.setup,globalBoard.sectors);
+      const handoff=next.power!==previous.power||next.victory;
+      const nextUI=previous.controllers[previous.power]==='computer'?freshUI():{...ui,losses:{}};
+      if(!handoff)Object.assign(next.combat,{view,layoutSeed,ui:nextUI});
+      const serialized=JSON.stringify(next);
+      localStorage.setItem(key,serialized);lastGlobalSave=serialized;
+      if(handoff){boardReady=false;location.reload();return;}
+      globalBoard.match=next;s=next.combat.game;ui=nextUI;
+      render();
+    };
+    try{
+      if(navigator.locks)await navigator.locks.request(key+'.economy',persist);else persist();
+    }catch(error){computerError=error.message;render();}
+    finally{computerTimer=null;scheduleComputer();}
+  },350);
+}
+document.addEventListener('visibilitychange',scheduleComputer);
+document.addEventListener('close',scheduleComputer,true);
+function renderComputer(power){
+  const m=globalBoard.match,b=currentBattle(s);
+  stopHold();endPlayback();
+  const name=globalPowers[power],acting=power===m.power;
+  const phase=acting?computerPhases[m.phase]:s.frenchAward?.status==='pending'?'Placing French reinforcements':'Resolving defense';
+  document.querySelector('.power-tab').textContent=name+' · Computer';
+  $('exerciseBoard').classList.remove('opening-briefing');
+  $('panel').innerHTML='<h2>'+esc(phase)+'</h2><p class="briefing-round">Round '+m.round+' · '+esc(name)+'</p>'+
+    '<p class="briefing-address" role="status">'+esc(computerError?'Computer paused. '+computerError:computerPaused?'Computer play is paused.':
+      b?'Battle for '+places[b.to].name+' · Round '+(b.round||1):name+' is playing on this device.')+'</p>'+
+    (s.record.length?'<p class="hint">'+esc(s.record.at(-1).title)+'</p>':'');
+  let toggle=$('action').querySelector('[data-act="computer-toggle"]');
+  if(!toggle){
+    $('action').innerHTML=btn('Pause computer','computer-toggle','secondary');
+    toggle=$('action').firstElementChild;
+  }
+  toggle.textContent=computerError?'Retry decision':computerPaused?'Resume computer':'Pause computer';
+  $('battleForces').replaceChildren();$('notice').textContent='';$('mapNotice').textContent='';
+  const position=s.phase==='noncombat'?noncombatPosition(s):s.phase==='mobilize'?mobilizationPlan(m,s).game:s;
+  draw(position,null,null,null,layoutSeed,null,m.phase==='briefing',null);
+  scheduleComputer();
+}
 function render(){
+  const computer=localComputer();
+  if(computer){renderComputer(computer);return;}
   stopHold();$('action').innerHTML='';
   const briefing=inBriefing(),award=s.frenchAward?.status==='pending';
   const nation=award?'France':attacker;
@@ -1367,7 +1423,7 @@ function render(){
   if(award&&!showingAward&&$('ordersPanel').hidden)$('ordersButton').click();
   showingAward=award;
   $('exerciseBoard').classList.toggle('opening-briefing',briefing);
-  document.querySelector('.power-tab').textContent=finished()?'Game over':award?'France · Player '+globalBoard.match.controllers.French:briefing?'Turn briefing':attacker;
+  document.querySelector('.power-tab').textContent=finished()?'Game over':award?'France · '+controllerLabel(globalBoard.match.controllers.French):briefing?'Turn briefing':attacker;
   if(finished()||inResearch())$('map').setAttribute('aria-label',finished()?'Final board. Select a territory to inspect.':'Research and development. Pan or pinch the map.');
   if(finished())$('panel').innerHTML=victoryPanel();
   else if(inResearch())$('panel').innerHTML=researchPanel();
@@ -1378,7 +1434,7 @@ function render(){
     $('panel').innerHTML=ui.inspect?inspectionPanel('Back to briefing'):
       '<h2>'+seasonForRound(match.round)+'</h2><p class="briefing-round">Round '+match.round+' · '+attacker+(match.power==='Germans'?' moves first':' to move')+'</p>'+
       '<p class="briefing-address">'+esc(openingAddress(match,match.controllers[match.power]))+' Survey the board, then begin your turn when you’re ready.</p>'+
-      Object.entries(match.victoryHolds||{}).map(([key,h])=>'<p class="hint">'+globalPowers[h.power]+' can clinch '+({europe:'Europe',pacific:'the Pacific',capitals:'the Allied capital objective'}[key])+' at the start of its turn in round '+(h.round+1)+'.</p>').join('');
+      Object.entries(match.victoryHolds||{}).map(([key,h])=>'<p class="hint">'+globalPowers[h.power]+' can clinch '+({europe:'Europe',pacific:'the Pacific',capitals:'the Allied capital objective',totalAxis:'Total Victory',totalAllies:'Total Victory'}[key])+' at the start of its turn in round '+(h.round+1)+'.</p>').join('');
     $('action').innerHTML=btn('Begin '+attacker+'’s turn','begin-turn','primary');
   }else if(inPurchase())$('panel').innerHTML=purchasePanel();
   else if(s.phase==='plan')$('panel').innerHTML=planPanel();
@@ -1412,6 +1468,8 @@ function render(){
   }else if(ui.assault?.to||ui.raidTo||s.activeRaid||ui.raidResult){
     draw(s,ui.raidResult||ui.raidTo||s.activeRaid||ui.assault?.to,null,null,layoutSeed,null,false,null);
   }else draw(nc?redeployment():s,ui.inspect||ui.from,ui.routeTo||ui.to,ui.stack||ui.inspectedType,layoutSeed,ui.stack?null:ui.inspectedNation,briefing||inPurchase()||inResearch()||finished(),ui.stack?(nc?[...noncombatRoutes(redeployment(),selectedNoncombatOrder()).keys()]:moveChoices()):null);
+  if(isGlobal&&!roomCode&&!finished())document.querySelector('.power-tab').textContent=
+    (award?'France':attacker)+' · '+controllerLabel(globalBoard.match.controllers[award?'French':globalBoard.match.power]);
   if(roomCode){
     const d=lanDecision(globalBoard.match),can=roomCanAct();
     $('storage').textContent='Wi-Fi · '+roomState.side;
@@ -1644,6 +1702,11 @@ document.addEventListener('change',event=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');if(!b)return;
   const {act,id,k,n}=b.dataset;
+  if(act==='computer-toggle'){
+    if(localComputer()){computerPaused=!computerError&&!computerPaused;computerError='';render();}
+    return;
+  }
+  if(localComputer()&&act!=='players')return;
   if(act==='final-review'){$('journal').click();return;}
   if(finished()&&act!=='clear')return;
   if(act==='discover'){advanceEconomy('discover',[Number(id)]);return;}
@@ -1804,13 +1867,17 @@ document.addEventListener('click',e=>{
         break;
       case 'players': {
         if(!isGlobal)break;
+        if(globalBoard.match.victoryMode){
+          const rows=Object.entries(globalPowers).map(([p,name])=>'<div class="power-seat">'+name+'<strong>'+controllerLabel(globalBoard.match.controllers[p])+'</strong></div>');
+          showDialog('Nation assignments',rows.join(''));break;
+        }
         const locked=(s.orders.length>0||s.rocketOrders?.length>0)||s.phase!=='plan';
         const rows=Object.entries(globalPowers).map(([p,name])=>'<label class="power-seat">'+name+'<select data-power="'+p+'" '+(locked?'disabled':'')+'>'+
           Array.from({length:9},(_,i)=>'<option value="'+(i+1)+'" '+(i+1===globalBoard.match.controllers[p]?'selected':'')+'>Player '+(i+1)+'</option>').join('')+'</select></label>').join('');
         showDialog('Local players',rows+(locked?'':btn('Save players','save-players','primary')));break;
       }
       case 'save-players':
-        if(isGlobal&&s.phase==='plan'&&!s.orders.length&&!s.rocketOrders?.length){
+        if(isGlobal&&!globalBoard.match.victoryMode&&s.phase==='plan'&&!s.orders.length&&!s.rocketOrders?.length){
           for(const select of $('dialogBody').querySelectorAll('[data-power]'))globalBoard.match.controllers[select.dataset.power]=Number(select.value);
           $('dialog').close();
         }
@@ -1892,7 +1959,7 @@ $('journal').onclick=()=>{
   const current=finished()?'<h3>'+esc(globalBoard.match.victory.side==='Axis'?'Axis victory':'Allied victory')+' · Round '+globalBoard.match.victory.round+'</h3>':['review','noncombat','mobilize','income'].includes(s.phase)?timeline()||'<p>No combat was recorded.</p>':timeline(s.record.filter(e=>e.research||e.declaration||e.capital||e.frenchUnits||e.scramblePower||e.raid))+'<p>The current combat review opens after all battles are resolved.</p>';
   const previous=(globalBoard?.match.turnReviews||[]).slice().reverse().map(turn=>{
     const nation=globalPowers[turn.power];
-    return '<details class="review-item review-round" '+(finished()&&turn===globalBoard.match.turnReviews.at(-1)?'open':'')+'><summary>'+seasonForRound(turn.round)+' · '+nation+'</summary>'+
+    return '<details class="review-item review-round" '+(finished()&&turn===globalBoard.match.turnReviews.at(-1)?'open':'')+'><summary>'+seasonForRound(turn.round)+' · '+nation+(turn.controller==='computer'?' · Computer':'')+'</summary>'+
       (timeline(turn.record,nation)||'<p>No combat was recorded.</p>')+'</details>';
   }).join('');
   showDialog(isGlobal?'Game review':'Exercise review',current+previous);
@@ -1924,7 +1991,7 @@ function fieldGuideCopy(){
   ];
   const phaseList=phases.filter(([id])=>id!=='research'||globalBoard.match.researchEnabled!==false).map(([id,label,copy])=>
     '<details class="guide-rule"'+(id===phase?' open':'')+'><summary>'+label+(id===phase?' <small>Current phase</small>':'')+'</summary>'+copy+'</details>').join('');
-  const victoryRules='<details class="guide-rule"><summary>Victory conditions</summary><p>The Axis needs 8 European cities or 6 Pacific cities. The Allies need Berlin, Rome and Tokyo. Keep the required cities until the capturing power’s next turn and hold at least one home capital at that point.</p>'+
+  const victoryRules='<details class="guide-rule"><summary>Victory conditions</summary><p>'+(globalBoard?.match.victoryMode==='total'?'Total victory · Either side must hold all 19 victory cities for a full round.':'The Axis needs 8 European cities or 6 Pacific cities. The Allies need Berlin, Rome and Tokyo. Keep the required cities until the capturing power’s next turn and hold at least one home capital at that point.')+'</p>'+
     victoryTracker(globalBoard.match)+'</details>';
   const actions=(finished()?'':btn('Air defense orders','air-orders')+
     btn(roomCode?'Room seats':'Local players','players'))+((roomCode||finished()||inResearch()||inBriefing()||inPurchase()||s.phase==='income')?'':btn('Restart combat','reset','danger'));
@@ -2024,7 +2091,7 @@ const openOrdersPanel=setupOrdersPanel();
 export function resumeGlobalBoard(){
   // A replacement match or a move from another tab must open its own saved state.
   if(!mapReady||localStorage.getItem(globalKey)!==lastGlobalSave){location.reload();return;}
-  openOrdersPanel();
+  openOrdersPanel();scheduleComputer();
 }
 render();
 if(roomCode){
@@ -2048,4 +2115,4 @@ if(roomCode){
     }
   }catch{}
   setInterval(refreshRoom,1200);document.addEventListener('visibilitychange',refreshRoom);window.addEventListener('online',refreshRoom);}
-try{mapReady=atlas(pick,v=>{view=v;save();},view,exercise,name=>{$('objectivePlace').value=name;});draw=(await mapReady).draw;render();save();}catch{mapReady=null;message='The map could not load. Reopen the playtest while online to finish the download.';render();}
+try{mapReady=atlas(pick,v=>{view=v;save();},view,exercise,name=>{$('objectivePlace').value=name;});draw=(await mapReady).draw;boardReady=true;render();save();}catch{mapReady=null;message='The map could not load. Reopen the playtest while online to finish the download.';render();}

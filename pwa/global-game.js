@@ -28,7 +28,7 @@ export const globalUnits={
 };
 export function startGlobalMatch(setup,controllers){
   for(const power of Object.keys(globalPowers)){
-    if(!Number.isInteger(controllers[power])||controllers[power]<1||controllers[power]>9)throw Error('Assign a local player to each power.');
+    if(controllers[power]!=='computer'&&(!Number.isInteger(controllers[power])||controllers[power]<1||controllers[power]>9))throw Error('Assign a player or the computer to each power.');
   }
   const match={version:1,round:1,power:'Germans',phase:'purchase',controllers:{...controllers},
     treasury:{...setup.treasury},draft:{},mobilization:{},board:Object.fromEntries(
@@ -37,9 +37,16 @@ export function startGlobalMatch(setup,controllers){
   return match;
 }
 // The briefing precedes spending for each power.
-export function startGlobalPlaytest(setup,controllers){
+export function controllerLabel(seat){return seat==='computer'?'Computer':'Player '+seat;}
+export function startGlobalPlaytest(setup,controllers,settings){
   const match=startGlobalMatch(setup,controllers);
   match.phase='briefing';
+  if(settings){
+    if(!['standard','total'].includes(settings.victoryMode))throw Error('Choose a victory condition.');
+    match.victoryMode=settings.victoryMode;
+    match.computerStyle=settings.computerStyle==='cautious'?'cautious':'balanced';
+    match.researchEnabled=settings.researchEnabled;
+  }
   return match;
 }
 const turnOrder=Object.keys(globalPowers);
@@ -54,7 +61,7 @@ export function nextPower(power){
 export function nextPlaytestTurn(match){
   if(match.phase!=='income'||match.combat?.game.phase!=='incomeCollected')throw Error('Collect income before handing over the turn.');
   const power=nextPower(match.power);
-  const review={power:match.power,round:match.round,record:match.combat.game.record};
+  const review={power:match.power,round:match.round,controller:match.controllers[match.power],record:match.combat.game.record};
   const next={...match};
   delete next.turnCapitalPayments;
   if(match.combat.game.frenchAward?.status==='placed')next.frenchLiberationAwarded=true;
@@ -436,7 +443,7 @@ export async function loadGlobalBoard(provided){
   const sectors=await (await fetch('./assets/world-sectors.json')).json();
   const saved=provided?null:localStorage.getItem(globalKey);
   const match=provided||(saved?JSON.parse(saved):startGlobalPlaytest(setup,Object.fromEntries(Object.keys(globalPowers).map(k=>[k,1]))));
-  return restoreGlobalBoard(setup,sectors,match);
+  return {...restoreGlobalBoard(setup,sectors,match),setup,sectors};
 }
 export function restoreGlobalBoard(setup,sectors,match){
   if(match.version!==1||!match.board?.Germany)throw Error('The saved global match could not be opened.');

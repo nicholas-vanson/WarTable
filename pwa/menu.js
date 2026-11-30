@@ -1,3 +1,4 @@
+import {lanSide} from './lan-game.js';
 import {installLanMenu} from './lan.js';
 import {exercises} from './rules.js';
 import {globalKey,globalPowers,loadGlobalSetup,startGlobalPlaytest} from './global-game.js';
@@ -206,6 +207,25 @@ if(!otherBoard){
     const summary=el('campaignSummary');
     const defaultSummary=summary.textContent;
     let setupSnapshot;
+    const seatChoices=['<option value="computer">Computer</option>',...Array.from({length:9},(_,i)=>
+      '<option value="'+(i+1)+'">'+('Player '+(i+1))+'</option>')].join('');
+    for(const side of ['Axis','Allies']){
+      const group=document.createElement('div');
+      group.innerHTML='<h3>'+side+'</h3>'+Object.entries(globalPowers).filter(([p])=>lanSide(p)===side).map(([p,name])=>
+        '<label class="setup-seat"><span>'+name+'</span><select data-seat="'+p+'">'+seatChoices+'</select></label>').join('');
+      el('setupSeats').append(group);
+    }
+    function showComputerSetting(){
+      el('computerStyleRow').hidden=![...el('setupSeats').querySelectorAll('select')].some(field=>field.value==='computer');
+    }
+    el('setupSeats').onchange=showComputerSetting;
+    function assignSeats(side){
+      for(const field of el('setupSeats').querySelectorAll('select'))
+        field.value=side==='human'||lanSide(field.dataset.seat)===side?'1':'computer';
+      showComputerSetting();
+    }
+    assignSeats('human');
+    for(const preset of el('setupWindow').querySelectorAll('[data-seats]'))preset.onclick=()=>assignSeats(preset.dataset.seats);
     function updateMenu(){
       let match;
       try{match=JSON.parse(localStorage.getItem(globalKey));}catch{}
@@ -235,9 +255,10 @@ if(!otherBoard){
           confirmReplacement(current);
           showError('The saved game changed in another window. Review your choice before starting.');return;
         }
-        const seats=Object.fromEntries(Object.keys(globalPowers).map(power=>[power,1]));
-        const match=startGlobalPlaytest(setup,seats);
-        match.researchEnabled=el('enableResearch').checked;
+        const seats=Object.fromEntries([...el('setupSeats').querySelectorAll('select')].map(field=>
+          [field.dataset.seat,field.value==='computer'?'computer':Number(field.value)]));
+        const match=startGlobalPlaytest(setup,seats,{researchEnabled:el('enableResearch').checked,
+          computerStyle:el('computerStyle').value,victoryMode:el('setupWindow').querySelector('[name="victoryMode"]:checked').value});
         localStorage.setItem(globalKey,JSON.stringify(match));
         location.hash='global';
       }catch{showError('The local game could not be started. Check device storage and reopen the playtest.');}

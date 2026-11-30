@@ -37,7 +37,9 @@ function removeAt(rows,index){
   return rows.filter((_,i)=>i!==index);
 }
 export function applyLanCommand(m,setup,sectors,side,action,a={}){
-  const board=restoreGlobalBoard(setup,sectors,m);
+  return applyBoardCommand(m,restoreGlobalBoard(setup,sectors,m),side,action,a);
+}
+export function applyBoardCommand(m,board,side,action,a={}){
   let g=m.combat?.game||board.game;
   m.combat={game:g};
   const decision=lanDecision(m);

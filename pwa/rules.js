@@ -610,6 +610,12 @@ function victimSlots(s,b,attack){
   return hitSlots(rows,p=>s.shipDamage?.[b.to]?.[p]);
 }
 function incomingDice(b){return b.step==='openingLosses'?b.openingDice:b.dice;}
+export function automaticLosses(s,b){
+  const selected=assignHits(incomingDice(b).defense,victimSlots(s,b,true),s.units[b.to].destroyer>0);
+  const losses={};
+  for(const {type} of selected)losses[type]=(losses[type]||0)+1;
+  return losses;
+}
 export function casualtyLimits(s,b){
   const dice=incomingDice(b)?.defense||[],destroyer=s.units[b.to].destroyer>0;
   const slots=victimSlots(s,b,true),limits={};
