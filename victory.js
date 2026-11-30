@@ -18,6 +18,10 @@ export function victorySide(p){
 export function victoryStatus(match){
   const held=(side,names)=>globalCities.filter(([city,region])=>names(city)&&victorySide(match.board[region]?.owner)===side).map(([city])=>city);
   const axisHome=held('Axis',c=>axisCapitals.includes(c));
+  if(match.victoryMode==='total')return ['Axis','Allies'].map(side=>({
+    key:'total'+side,name:'World victory cities',side,need:globalCities.length,cities:held(side,()=>true),
+    capitals:held(side,c=>(side==='Axis'?axisCapitals:alliedCapitals).includes(c))
+  }));
   return [
     {key:'europe',name:'Europe',side:'Axis',need:8,cities:held('Axis',c=>!pacificCities.has(c)),capitals:axisHome},
     {key:'pacific',name:'Pacific',side:'Axis',need:6,cities:held('Axis',c=>pacificCities.has(c)),capitals:axisHome},
