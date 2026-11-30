@@ -5,7 +5,6 @@ import {motionKey,ordersPanelKey,readMapPreferences,saveMapPreference} from './p
 
 const launcher=document.getElementById('launcher');
 const route=location.hash.slice(1);
-window.addEventListener('hashchange',()=>location.reload());
 let registrationPromise;
 if('serviceWorker' in navigator){
   registrationPromise=navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{document.getElementById('storage').textContent='Offline install unavailable';});
@@ -55,27 +54,61 @@ el('menuOrders').onchange=event=>{
   }catch{showError('The panel setting could not be saved on this device.');}
 };
 
-if(/^room\/[A-F0-9]{10}$/.test(route)||route==='global'||route.startsWith('exercise/')&&Object.hasOwn(exercises,route.slice('exercise/'.length))){
-  const screen=el('boardScreen'),viewport=window.visualViewport;
-  document.documentElement.classList.add('board-open');
-  launcher.hidden=true;
-  screen.hidden=false;
-  if(viewport){
-    function fitBoard(){
-      screen.style.setProperty('--view-width',viewport.width+'px');
-      screen.style.setProperty('--view-height',viewport.height+'px');
-      screen.style.setProperty('--view-left',viewport.offsetLeft+'px');
-      screen.style.setProperty('--view-top',viewport.offsetTop+'px');
+const appViewport=el('appViewport'),boardScreen=el('boardScreen');
+const viewport=window.visualViewport;
+function fitViewport(){
+  const style=appViewport.style;
+  style.setProperty('--view-width',(viewport?.width||window.innerWidth)+'px');
+  style.setProperty('--view-height',(viewport?.height||window.innerHeight)+'px');
+  style.setProperty('--view-left',(viewport?.offsetLeft||0)+'px');
+  style.setProperty('--view-top',(viewport?.offsetTop||0)+'px');
+  style.setProperty('--available-height',Math.min(window.innerHeight,window.screen.availHeight||window.innerHeight)+'px');
+}
+fitViewport();
+viewport?.addEventListener('resize',fitViewport);
+viewport?.addEventListener('scroll',fitViewport);
+window.addEventListener('resize',fitViewport);
+window.addEventListener('pageshow',fitViewport);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)fitViewport();});
+
+const localNavigation=route===''||route==='global';
+const otherBoard=/^room\/[A-F0-9]{10}$/.test(route)||route.startsWith('exercise/')&&Object.hasOwn(exercises,route.slice('exercise/'.length));
+let boardLoad,refreshCampaign=()=>{};
+async function showBoard(id){
+  boardScreen.dataset.route=id;
+  launcher.hidden=true;boardScreen.hidden=false;
+  fitViewport();
+  const reopening=Boolean(boardLoad);
+  try{
+    if(reopening){
+      const board=await boardLoad;
+      if(!boardScreen.hidden)board.resumeGlobalBoard();
+    }else{
+      boardLoad=import('./app.js');
+      await boardLoad;
+      if(!launcher.hidden)refreshCampaign();
     }
-    fitBoard();
-    viewport.addEventListener('resize',fitBoard);
-    viewport.addEventListener('scroll',fitBoard);
-    window.addEventListener('resize',fitBoard);
-    window.addEventListener('pageshow',fitBoard);
+  }catch(error){
+    if(reopening){location.reload();return;}
+    el('notice').textContent='Could not open this board. '+error.message;
+    el('exerciseMenu').onclick=()=>{location.hash=id.startsWith('room/')?'multiplayer':'';};
   }
-  try{await import('./app.js');}
-  catch(error){document.getElementById('notice').textContent='Could not open this board. '+error.message;document.getElementById('exerciseMenu').onclick=()=>{location.hash=route.startsWith('room/')?'multiplayer':'';};}
-}else{
+}
+el('exerciseMenu').onclick=()=>{
+  const id=boardScreen.dataset.route;
+  location.hash=id.startsWith('room/')?'lobby/'+id.slice(5):'';
+};
+window.addEventListener('hashchange',()=>{
+  const next=location.hash.slice(1);
+  if(!localNavigation||(next!==''&&next!=='global')){location.reload();return;}
+  for(const open of document.querySelectorAll('dialog[open]'))open.close();
+  if(next==='global'){showBoard(next);return;}
+  boardScreen.hidden=true;launcher.hidden=false;
+  refreshCampaign();
+  fitViewport();
+});
+
+if(!otherBoard){
   const version=document.querySelector('meta[name="application-version"]').content;
   for(const label of document.querySelectorAll('[data-version]'))label.textContent=version;
   el('cancelGame').onclick=()=>dialog.close();
@@ -134,7 +167,7 @@ if(/^room\/[A-F0-9]{10}$/.test(route)||route==='global'||route.startsWith('exerc
       }finally{if(!applying)updateButton.disabled=false;}
     };
     const url=new URL(location.href);
-    if(url.searchParams.has('update')){
+    if(route!=='global'&&url.searchParams.has('update')){
       url.searchParams.delete('update');
       history.replaceState(history.state,'',url);
       openWindow('aboutWindow');
@@ -211,6 +244,8 @@ if(/^room\/[A-F0-9]{10}$/.test(route)||route==='global'||route.startsWith('exerc
       finally{start.disabled=false;}
     };
     window.addEventListener('storage',event=>{if(event.key===globalKey||event.key===null)updateMenu();});
+    refreshCampaign=updateMenu;
     updateMenu();
   }
 }
+if(route==='global'||otherBoard)await showBoard(route);

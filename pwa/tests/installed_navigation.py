@@ -121,6 +121,31 @@ def check(url):
         toolbar(page,820)
         session.send('Emulation.setPageScaleFactor',{'pageScaleFactor':1})
         toolbar(page,820)
+
+        # Refresh, then follow the actual Menu and Continue controls with a shorter app window.
+        # A document reload during either transition loses Chromium's reported small viewport.
+        page.reload()
+        page.wait_for_selector('#scale:not(:empty)')
+        session.send('Emulation.setSmallViewportHeightDifferenceOverride', {'difference':64})
+        toolbar(page,756)
+        document_start=page.evaluate('performance.timeOrigin')
+        snapshot=page.evaluate("localStorage.getItem('wartable.global1940.match.v1')")
+        assert snapshot and page.locator('#skipResearch').is_visible()
+        for _ in range(2):
+            tap(session,page.locator('#exerciseMenu'))
+            expect(page.locator('#continueGlobal')).to_be_visible()
+            assert abs(page.locator('#launcher').bounding_box()['height']-756)<1
+            page.locator('#continueGlobal').scroll_into_view_if_needed()
+            tap(session,page.locator('#continueGlobal'))
+            toolbar(page,756)
+            assert page.evaluate('performance.timeOrigin')==document_start
+            assert page.evaluate("localStorage.getItem('wartable.global1940.match.v1')")==snapshot
+        # System bars and orientation can also change while the player is in the menu.
+        page.go_back()
+        expect(page.locator('#launcher')).to_be_visible()
+        phone_window(session,820,412,bottomMax=48,right=48)
+        page.go_forward()
+        toolbar(page,364,right=48)
         tap(session,page.locator('#exerciseMenu'))
         expect(page.locator('#launcher')).to_be_visible()
         expect(page.locator('#boardNav')).to_be_hidden()

@@ -21,14 +21,15 @@ import {combatTech,frenchReinforcements,frenchReinforcementCost,changeFrenchDraf
 import {drawFormationNames} from './formation-names.js';
 import {atlas,styleFor} from './map.js';
 const $=id=>document.getElementById(id);
-const roomCode=location.hash.match(/^#room\/([A-F0-9]{10})$/)?.[1];
+const boardRoute=$('boardScreen').dataset.route;
+const roomCode=boardRoute.match(/^room\/([A-F0-9]{10})$/)?.[1];
 const roomSeat=roomCode&&lanSeats()[roomCode];
 if(roomCode&&!roomSeat){location.replace('#join/'+roomCode);throw Error('Join this room to open the board.');}
 let roomState=roomCode?await lanRequest('rooms/'+roomCode,roomSeat.token):null;
 if(roomCode&&!roomState.match){location.replace('#lobby/'+roomCode);throw Error('Waiting for both players.');}
 let roomBusy=false,roomPolling=false,roomOnline=true;
-const isGlobal=!!roomCode||location.hash==='#global';
-const exerciseId=isGlobal?'global':location.hash.slice('#exercise/'.length);
+const isGlobal=!!roomCode||boardRoute==='global';
+const exerciseId=isGlobal?'global':boardRoute.slice('exercise/'.length);
 const globalBoard=isGlobal?await loadGlobalBoard(roomState?.match):null;
 if(globalBoard)restoreChineseStatement(globalBoard.match);
 let mapReady,objectiveView=null;
@@ -1862,7 +1863,6 @@ $('panel').addEventListener('change',e=>{
   if(e.target.matches('[data-landing-route]'))run(()=>setLandingPath(Number(e.target.value)));
   if(e.target.matches('[data-landing-load]'))run(()=>{ui.assault.load=e.target.value||null;ui.assault.cargo=[];});
 });
-$('exerciseMenu').onclick=()=>{location.hash=roomCode?'lobby/'+roomCode:'';};
 document.querySelector('.theater').textContent=exercise.name;
 const combatMapLabel='Pan or pinch the map. Select a unit from '+attacker+' and an eligible destination.';
 $('map').setAttribute('aria-label',inBriefing()?'Opening board. Pan or pinch the map and select a territory or force to inspect.':inPurchase()?'Purchase and repair. Select a territory or force to inspect.':combatMapLabel);
@@ -1941,12 +1941,15 @@ function setupOrdersPanel(){
   // Visibility is local to this board visit. Only Settings changes the opening preference.
   const sizeKey='wartable.orders-panel-size.v1';
   let collapsed=false,sizes={};
-  try{
-    const opening=JSON.parse(localStorage.getItem(ordersPanelKey))||{};
-    collapsed=opening.hidden===true;
-    const saved=JSON.parse(localStorage.getItem(sizeKey))||opening;
-    sizes={width:saved.width,height:saved.height};
-  }catch{}
+  function open(){
+    try{
+      const opening=JSON.parse(localStorage.getItem(ordersPanelKey))||{};
+      collapsed=opening.hidden===true;
+      const saved=JSON.parse(localStorage.getItem(sizeKey))||opening;
+      sizes={width:saved.width,height:saved.height};
+    }catch{}
+    apply();
+  }
   function persistSize(axis){
     try{
       const stored=JSON.parse(localStorage.getItem(sizeKey))||sizes;
@@ -1960,6 +1963,7 @@ function setupOrdersPanel(){
     return {axis,extent,min,max,coordinate:vertical?'clientY':'clientX'};
   }
   function apply(){
+    if(!main.clientWidth)return;
     sheet.hidden=collapsed;main.classList.toggle('panel-closed',collapsed);
     button.setAttribute('aria-expanded',String(!collapsed));
     main.style.gridTemplateColumns='';main.style.gridTemplateRows='';
@@ -2011,11 +2015,17 @@ function setupOrdersPanel(){
     else return;
     e.preventDefault();persistSize(axis);
   };
-  apply();
+  open();
   const layoutObserver=new ResizeObserver(apply);
   layoutObserver.observe(main);layoutObserver.observe($('battleForces'));
+  return open;
 }
-setupOrdersPanel();
+const openOrdersPanel=setupOrdersPanel();
+export function resumeGlobalBoard(){
+  // A replacement match or a move from another tab must open its own saved state.
+  if(!mapReady||localStorage.getItem(globalKey)!==lastGlobalSave){location.reload();return;}
+  openOrdersPanel();
+}
 render();
 if(roomCode){
   try{
@@ -2038,4 +2048,4 @@ if(roomCode){
     }
   }catch{}
   setInterval(refreshRoom,1200);document.addEventListener('visibilitychange',refreshRoom);window.addEventListener('online',refreshRoom);}
-try{mapReady=atlas(pick,v=>{view=v;save();},view,exercise,name=>{$('objectivePlace').value=name;});draw=(await mapReady).draw;render();save();}catch{message='The map could not load. Reopen the playtest while online to finish the download.';render();}
+try{mapReady=atlas(pick,v=>{view=v;save();},view,exercise,name=>{$('objectivePlace').value=name;});draw=(await mapReady).draw;render();save();}catch{mapReady=null;message='The map could not load. Reopen the playtest while online to finish the download.';render();}

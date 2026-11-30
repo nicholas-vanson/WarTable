@@ -33,10 +33,10 @@ def inline_module(name):
         tiles = [uri(f"assets/world-tiles/{col}-{row}.webp") for row in range(layout["rows"]) for col in range(layout["columns"])]
         source = source.replace("const embeddedSheets=null;", "const embeddedSheets=" + json.dumps(tiles, separators=(",", ":")) + ";")
     if name == "app":
-        return "async function loadExercise(){\n" + source + "\n}"
+        return "async function loadExercise(){\n" + source + "\nreturn {resumeGlobalBoard};\n}"
     if name == "menu":
         source = source.replace("if('serviceWorker' in navigator)", "if(false)")
-        source = source.replace("await import('./app.js')", "await loadExercise()")
+        source = source.replace("import('./app.js')", "loadExercise()")
         source = source.replace("fetch('./LICENSE.txt')", "fetch(" + json.dumps(uri("LICENSE.txt")) + ")")
     return source
 

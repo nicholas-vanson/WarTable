@@ -1215,6 +1215,7 @@ export async function atlas(onPick,onView,initial,exercise,onObjectivePlace) {
     return {w,h,scale,vw:w/scale,vh:h/scale,base};
   }
   function render(){
+    if(!map.clientWidth||!map.clientHeight)return;
     const {vw,vh,scale}=metrics();
     if(!exercise.world){
       const display=prefs.terrain==='auto'&&scale*window.devicePixelRatio>2?'inline':'none';
