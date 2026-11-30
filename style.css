@@ -42,10 +42,20 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
 @media(max-width:1050px){.map-foot:has(#mapIntel:not(:empty)) #coordinates{display:none}}
 
 /* Equal space on either side keeps Orders centered on the viewport. */
+html.installed-board{height:100%;overflow:hidden;background:#22342b}
+.installed-board body{
+  /* Android can report the same system bar as both an inset and a shorter
+     viewport. Take the smallest usable height so it is reserved only once. */
+  position:fixed;inset:0;height:100%;
+  height:calc(100% - max(env(safe-area-inset-bottom,0px),env(safe-area-max-inset-bottom,0px)));
+  max-height:var(--visible-board-height,100%);
+  max-height:min(100svh,var(--visible-board-height,100%));
+  overflow:hidden;padding-top:env(safe-area-inset-top,0px);--nav-bottom-inset:0px;
+}
 #boardNav{
   --nav-gutter:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));
   flex:none;background:#22342b;color:#f3edd9;border-top:2px solid #b09b70;
-  padding:4px var(--nav-gutter) calc(4px + env(safe-area-inset-bottom));
+  padding:4px var(--nav-gutter) calc(4px + var(--nav-bottom-inset,env(safe-area-inset-bottom,0px)));
 }
 .board-nav-inner{
   display:grid;grid-template-columns:minmax(0,1fr) clamp(108px,31vw,150px) minmax(0,1fr);
@@ -77,7 +87,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
   #ordersButton[aria-expanded="true"] .orders-caret{transform:rotate(135deg)}
 }
 @media(max-height:540px) and (orientation:landscape){
-  #boardNav{padding-top:0;padding-bottom:env(safe-area-inset-bottom)}
+  #boardNav{padding-top:0;padding-bottom:var(--nav-bottom-inset,env(safe-area-inset-bottom,0px))}
 }
 /* The operations sheet and its menus share the ink, rules and labels of a field ledger. */
 aside, dialog {
